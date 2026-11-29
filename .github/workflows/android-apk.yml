@@ -57,18 +57,29 @@ jobs:
       - name: Build APK
         run: cmake --build build-android --target apk --parallel 2
 
-      - name: Verify APK package and ABI
+      - name: Sign APK with Android v2 and v3 schemes
         shell: bash
         run: |
+          set -euo pipefail
           APK_PATH="$(find build-android -type f -name '*.apk' | head -n 1)"
           test -n "${APK_PATH}"
           SDK_BUILD_TOOLS="${ANDROID_HOME}/build-tools/35.0.1"
-          "${SDK_BUILD_TOOLS}/aapt" dump badging "${APK_PATH}" | tee apk-badging.txt
+          KEYSTORE="${RUNNER_TEMP}/zero-debug.keystore"
+          keytool -genkeypair -v -keystore "${KEYSTORE}" -storepass android \
+            -alias zero-debug -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=ZERO Debug,O=ZERO,C=US"
+          "${SDK_BUILD_TOOLS}/apksigner" sign \
+            --ks "${KEYSTORE}" --ks-key-alias zero-debug \
+            --ks-pass pass:android --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out ZERO-signed.apk "${APK_PATH}"
+          "${SDK_BUILD_TOOLS}/apksigner" verify --verbose --print-certs ZERO-signed.apk
+          "${SDK_BUILD_TOOLS}/aapt" dump badging ZERO-signed.apk | tee apk-badging.txt
           grep -q "package: name='com.zero.toolbox'" apk-badging.txt
           grep -q "sdkVersion:'28'" apk-badging.txt
-          unzip -l "${APK_PATH}" | grep -q 'lib/arm64-v8a/libZERO'
+          unzip -l ZERO-signed.apk | grep -q 'lib/arm64-v8a/libZERO'
           mkdir -p dist
-          cp "${APK_PATH}" dist/ZERO-1.0.1-android-arm64.apk
+          cp ZERO-signed.apk dist/ZERO-1.0.1-android-arm64.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
