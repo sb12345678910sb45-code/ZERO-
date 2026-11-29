@@ -30,7 +30,7 @@ jobs:
           echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
           SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           test -x "${SDKMANAGER}"
-          yes | "${SDKMANAGER}" --licenses >/dev/null
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
           "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.1" "ndk;26.1.10909125"
 
       - name: Install Qt 6.8.3 for Android ARM64
