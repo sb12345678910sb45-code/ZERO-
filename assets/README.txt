@@ -1,0 +1,1 @@
+ZERO artwork and icons can be placed in this directory in a later iteration.\n
