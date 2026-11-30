@@ -40,17 +40,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     stack_->addWidget(makeDashboard());
     pageIndex_["工作台"] = 0;
-    addPage("模块目录","模块目录","ZERO 功能模块总览。",{"游戏辅助与离线实验","逆向分析与样本研究","Windows C++ 开发","Android / ADB 设备诊断","Shell 只读实验室","病毒静态分析","AI 编程中心","Mod 与网页开发"});
-    addPage("游戏辅助实验室","游戏辅助实验室","管理自有项目、离线算法实验和可视化组件。",{"Trainer：离线单机数值实验","ESP：自有测试程序对象可视化","瞄准算法离线评估","Overlay 独立窗口原型","项目配置、日志与版本记录"});
-    addPage("逆向分析中心","逆向分析中心","围绕获授权样本开展静态分析与构建版本研究。",{"PE / DLL 元数据与导入表","字符串与交叉引用记录","反汇编与反编译工作记录","二进制差异与版本标识","分析结论、证据与复现步骤"});
-    addPage("Windows C++","Windows C++ 开发中心","C++20、MSVC x64 与 Windows API 工程入口。",{"CMake 工程模板","进程、线程与 IPC 实验","DLL 工程模板","自有测试程序 Hook 原理验证","日志、崩溃诊断与自动化测试"});
-    addPage("Android / ADB","Android / ADB 中心","设备连接、诊断与应用开发工具入口。",{"ADB 设备枚举与连接状态","设备属性与系统信息查询","Logcat 日志查看","APK 元数据检查","应用安装与卸载管理","授权目录文件传输"});
-    addPage("Shell 实验室","Shell 实验室","设备 Shell 诊断、脚本管理和受限清理工作流。",{"ADB Shell 只读诊断命令","Fastboot 设备与分区信息查询","设备分区布局查看","Shell 脚本静态检查","限定缓存目录清理预览","破坏性行为离线模拟"});
-    addPage("病毒分析实验室","病毒分析实验室","恶意代码样本的静态分析、检测与隔离研究入口。",{"样本元数据与 SHA-256 清单","恶意代码静态分析记录","行为模拟与事件时间线","隔离沙箱实验记录","YARA 规则管理与匹配结果","检测与清除方案记录"});
-    addPage("AI 编程中心","AI 编程中心","集中管理代码解释、补丁生成、调试和项目构建任务。",{"C++ 编程模式","逆向分析辅助模式","ADB / Android 模式","网页构建模式","软件构建模式","错误日志分析与修复记录"});
-    addPage("Mod 管理中心","Mod 管理中心","管理 Mod 项目、版本、配置和安装包元数据。",{"Mod 项目清单","配置文件查看","版本与依赖记录","安装包元数据"});
-    addPage("网页开发中心","网页开发中心","网页项目结构、预览和前端调试工作区。",{"HTML / CSS / JavaScript 项目","页面结构检查","资源清单与构建记录"});
-    addPage("设置","设置","ZERO 应用信息与运行设置。",{"应用版本：1.0.0","目标架构：Android arm64-v8a","界面主题：深色","设备执行与 AI 服务尚未接入"});
+    addPage("模块目录","模块目录","ZERO 当前可用工具入口。",{"ADB 配对、设备枚举与只读诊断","APK 权限查看、安装与卸载确认","PE 静态解析与入口点反汇编","YARA 规则子集扫描","AI API、网页、Mod 与 C++ 工作区"});
+    addPage("游戏辅助实验室","游戏辅助实验室","离线灵敏度工具和用户授权的独立系统浮窗。",{"eDPI / DPI 灵敏度换算","Android 系统悬浮窗（需特殊权限）","不读取或修改游戏进程","不提供注入或反作弊绕过"});
+    addPage("逆向分析中心","逆向分析中心","对用户有权分析的文件执行静态解析与入口点反汇编。",{"SHA-256 与文件元数据","PE DOS / COFF / Optional Header","PE 节表与导入 DLL","Capstone x86 / x64 / ARM / ARM64 入口点反汇编","ASCII 字符串提取"});
+    addPage("Windows C++","Windows C++ 开发中心","生成 C++20 工程，并在 Windows 主机调用本机 CMake。",{"生成 CMakeLists.txt 与 main.cpp","配置 CMake 工程","Release 编译","运行生成的 EXE","编译器输出与错误日志"});
+    addPage("Android / ADB","Android / ADB 中心","通过可信局域网中的外部 ADB Server 管理授权设备。",{"ADB 设备枚举","Wireless Debugging host:pair / host:connect","只读 Shell 命令","最近 300 行 Logcat","APK 包名与声明权限解析","系统确认式 APK 安装 / 卸载","设备、存储、网络诊断与报告"});
+    addPage("Shell 实验室","Shell 实验室","通过外部 ADB Server 执行白名单中的只读设备诊断命令。",{"getprop / id / uname / df","dumpsys battery / window","pm list packages","logcat -d -t 300","命令白名单限制，不执行任意 Shell"});
+    addPage("病毒分析实验室","病毒分析实验室","仅对样本执行静态检查和受限规则匹配，不执行样本。",{"SHA-256 与文件元数据","PE 头、节表、导入 DLL 静态解析","Capstone 入口点反汇编","YARA 规则语法子集扫描","不等同于完整官方 YARA 引擎"});
+    addPage("AI 编程中心","AI 编程中心","使用用户自己的 OpenAI-compatible Chat Completions 服务。",{"日常模式","ADB 模式","代码模式","网页构建模式","软件构建模式","API Key 仅保留在当前运行内存"});
+    addPage("Mod 管理中心","Mod 管理中心","创建 Mod 元数据并对用户选择的文件执行可恢复操作。",{"生成与校验 JSON manifest","单个 Mod 文件复制安装","覆盖前备份原文件","卸载时移动到备份文件","不自动猜测游戏目录或解压任意 Mod 包"});
+    addPage("网页开发中心","网页开发中心","HTML 文件编辑、保存与本地预览。",{"打开 HTML 文件","编辑并保存 HTML","刷新 QTextBrowser 预览","预览不执行 JavaScript"});
+    addPage("设置","设置","ZERO 应用信息与运行环境说明。",{"应用版本：2.0.0","目标架构：Android arm64-v8a","Windows x64 独立构建","AI API Key 不持久化"});
 
     connect(navigation_, &QComboBox::currentTextChanged, this, [this](const QString &key) {
         const int index = pageIndex_.value(key, 0);

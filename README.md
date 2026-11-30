@@ -1,44 +1,36 @@
 # ZERO 综合开发工具箱 2.0.0
 
-Qt 6.9.3 Widgets、C++20、CMake。Android ARM64 APK 与 Windows x64 桌面程序由 GitHub Actions 构建。
+Qt 6.9.3、C++20、CMake。Android ARM64 APK 与 Windows x64 桌面程序由 GitHub Actions 构建。
 
-## 已接入的真实功能
+## 已实现功能
 
-### Android / ADB
-- 连接可信局域网内的电脑 ADB Server（TCP 5037），枚举设备。
-- 通过 ADB Server 的 `host:pair` / `host:connect` 执行 Android 无线调试配对和 TLS 连接。需要分别输入设备的配对 IP/端口、连接端口和六位配对码；电脑 ADB Server 必须支持无线配对。
-- 执行命令白名单中的只读 Shell 诊断命令；读取最近 300 行 Logcat。
-- 选择 APK，读取包名、版本和声明权限；使用 Android PackageInstaller 创建安装会话并交由系统确认；卸载通过系统 ACTION_DELETE 确认。
-- 设备、存储、网络诊断和 TXT 报告导出。
+- **Android / ADB**：连接可信局域网中的外部电脑 ADB Server；设备枚举；通过 `host:pair` / `host:connect` 执行无线调试配对；只读 Shell 白名单；最近 300 行 Logcat。
+- **APK 管理**：Android PackageManager 解析 APK 包名、版本和声明权限；PackageInstaller 安装会话交给系统确认；卸载通过系统确认界面。需要用户允许安装未知应用。
+- **设备诊断**：系统、存储、网络信息和 TXT 报告导出。
+- **PE 静态分析**：SHA-256、DOS/COFF/Optional Header、架构、入口 RVA、节表、导入 DLL、ASCII 字符串。
+- **反汇编**：集成 Capstone 5.0.6，支持 x86、x64、ARM、ARM64 的 PE 入口点指令解码。
+- **YARA 规则子集**：ASCII 字符串、nocase、any/all of them 和简单字符串 ID and/or 条件。不是完整官方 YARA 引擎。
+- **AI**：OpenAI-compatible Chat Completions API 请求，日常、ADB、代码、网页、软件模式。API Key 只在当前进程内存中使用。
+- **网页**：HTML 打开、编辑、保存和 QTextBrowser 预览；预览不执行 JavaScript。
+- **Mod**：JSON manifest 生成/校验；单文件复制安装、覆盖前备份、卸载时移入备份。
+- **Windows C++**：生成 C++20/CMake 工程；Windows 版可调用本机 CMake 配置、编译 Release 并运行 EXE。
+- **游戏实验室**：离线 eDPI 换算；Android 用户授权后显示独立系统悬浮窗，不注入游戏进程。
 
-### 静态分析
-- SHA-256、PE DOS/COFF/Optional Header、架构、入口 RVA、节表、导入 DLL 和 ASCII 字符串检查。
-- YARA 规则子集扫描：ASCII 字符串、nocase、any/all of them、简单的字符串 ID and/or 条件。
-- 不加载或执行样本；规则子集不等同于 VirusTotal 官方完整 YARA 引擎。
+## 已知限制
 
-### 其他工作区
-- AI：OpenAI-compatible Chat Completions 请求，支持日常、ADB、代码、网页、软件模式。API Key 只在当前运行时内存中使用，不写入设置。
-- 网页：HTML 打开、编辑、保存和 QTextBrowser 预览；预览不执行 JavaScript。
-- Mod：生成和校验 JSON manifest；单个 Mod 文件安装前备份旧文件，卸载时移动到可恢复备份。不是 ZIP/多文件插件安装器。
-- Windows C++：生成 C++20/CMake 项目；Windows 版可调用本机 CMake 配置、编译和运行 EXE。Android 版不能执行 Windows EXE。
-- 游戏实验室：离线 eDPI 灵敏度换算；Android 系统悬浮窗需要用户授予“显示在其他应用上层”权限。悬浮窗不注入或修改游戏进程。
+- YARA 目前是明确受限的语法子集，不应当作完整官方 YARA 引擎。
+- PE 解析尚未覆盖所有导入函数、导出、资源目录、异常目录和反编译；Capstone 当前解码入口点附近的有限字节，不是完整交互式反汇编工作台。
+- 游戏 Overlay 只是独立系统浮窗，不读取、修改或注入游戏进程，不绕过反作弊。
+- Mod 管理目前按用户选择的单个文件复制/备份，不自动解压任意压缩包或猜测游戏目录。
+- AI 是 API 对话请求，不会自动生成并构建完整多文件工程。
+- ADB 需要外部电脑 ADB Server，且配对端口、连接端口不同。TCP 5037 仅在可信局域网开放，禁止暴露公网。
+- Android APK 安装/卸载都需要系统用户确认；Windows EXE 只能在 Windows 主机运行。
 
-## 明确的边界 / 尚未完成
+不提供病毒入侵、设备破坏、黑屏/毁机或未经授权的进程篡改能力。
 
-- 尚未集成完整官方 YARA 库；当前是明确受限的规则子集。
-- 尚未实现完整 PE 导入函数/导出/资源解析、反编译器和完整多架构反汇编工作台。
-- 尚未实现游戏进程读取、修改、注入或反作弊绕过；Overlay 仅为用户授权的独立系统浮窗。
-- Mod 目前按用户选择的单个文件复制/备份，不自动解压任意 Mod 包或猜测游戏目录。
-- AI 目前是 API 请求界面，不会自动生成、写入并构建整套多文件工程。
-- ADB 需要外部电脑 ADB Server；ZERO 不会在 Android 沙盒中伪造本机 ADB 权限。只在可信局域网开放 TCP 5037，禁止暴露公网。
-- APK 安装需要用户允许 ZERO 安装未知应用，并由系统确认；卸载也需要系统确认。
-- Windows EXE 只能在 Windows 环境运行。Android 端只生成 Windows 工程文件。
-
-不提供病毒入侵、设备破坏、黑屏/毁机或未经授权的进程篡改功能。
-
-## 构建与签名
+## 构建
 
 - Android ARM64：`.github/workflows/android-apk.yml`
 - Windows x64：`.github/workflows/windows-build.yml`
 
-CI 会验证 APK 签名、包名、SDK、ABI，并对 Windows 程序执行自检。当前 CI 使用临时调试签名密钥，不是正式发布密钥；不同运行生成的 APK 不能直接覆盖安装彼此。升级测试版前可能需要先卸载旧版。正式发布应配置持久化的私有签名密钥。
+CI 验证 APK 签名、包名、SDK 和 ABI；Windows CI 编译、部署 Qt 运行库并运行自检。CI 当前使用临时调试签名密钥，不是正式发布密钥；不同 CI 构建之间可能无法覆盖安装，升级测试版前可能需要卸载旧版。正式发布应配置持久化私有签名密钥。

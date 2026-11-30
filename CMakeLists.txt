@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Qt 6.9.3 adds the supported CMake property for setting the Android launcher icon.
 find_package(Qt6 6.9.3 EXACT REQUIRED COMPONENTS Widgets Network)
