@@ -1,4 +1,5 @@
 #include "ModulePage.h"
+#include "AdbClient.h"
 
 #include <QCryptographicHash>
 #include <QApplication>
@@ -9,159 +10,96 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
+#include <QComboBox>
 #include <QNetworkInterface>
 #include <QPushButton>
 #include <QStorageInfo>
 #include <QSysInfo>
 #include <QTextEdit>
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QMessageBox>
+#include <QSettings>
 
 namespace {
-void showReport(QWidget *parent, const QString &title, const QString &body)
-{
-    QDialog dialog(parent);
-    dialog.setWindowTitle(title);
-    dialog.resize(520, 620);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *text = new QTextEdit(&dialog);
-    text->setReadOnly(true);
-    text->setPlainText(body);
-    layout->addWidget(text);
+void showReport(QWidget *parent, const QString &title, const QString &body) {
+    QDialog dialog(parent); dialog.setWindowTitle(title); dialog.resize(560, 650);
+    auto *layout = new QVBoxLayout(&dialog); auto *text = new QTextEdit(&dialog);
+    text->setReadOnly(true); text->setPlainText(body); layout->addWidget(text);
     auto *close = new QPushButton(QStringLiteral("关闭"), &dialog);
-    QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
-    layout->addWidget(close);
-    dialog.exec();
+    QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::accept); layout->addWidget(close); dialog.exec();
 }
-
-QString deviceReport()
-{
-    QString out = QStringLiteral("ZERO 设备诊断报告\n");
-    out += QStringLiteral("时间：") + QDateTime::currentDateTime().toString(Qt::ISODate) + "\n\n";
-    out += QStringLiteral("产品：") + QSysInfo::prettyProductName() + "\n";
-    out += QStringLiteral("系统内核：") + QSysInfo::kernelType() + " " + QSysInfo::kernelVersion() + "\n";
-    out += QStringLiteral("CPU 架构：") + QSysInfo::currentCpuArchitecture() + "\n";
-    out += QStringLiteral("主机名：") + QSysInfo::machineHostName() + "\n";
-    out += QStringLiteral("构建 ABI：") + QSysInfo::buildAbi() + "\n";
-    const QStorageInfo storage = QStorageInfo::root();
-    out += QStringLiteral("\n存储信息\n");
-    if (storage.isValid() && storage.isReady()) {
-        out += QStringLiteral("文件系统：") + QString::fromLatin1(storage.fileSystemType()) + "\n";
-        out += QStringLiteral("总空间：%1 MiB\n").arg(storage.bytesTotal() / (1024 * 1024));
-        out += QStringLiteral("可用空间：%1 MiB\n").arg(storage.bytesAvailable() / (1024 * 1024));
-    } else out += QStringLiteral("系统未向应用提供根存储信息。\n");
-    out += QStringLiteral("\n网络接口\n");
-    for (const auto &iface : QNetworkInterface::allInterfaces()) {
-        if (!(iface.flags() & QNetworkInterface::IsUp)) continue;
-        out += iface.humanReadableName() + " [" + iface.hardwareAddress() + "]\n";
-        for (const auto &entry : iface.addressEntries())
-            out += QStringLiteral("  ") + entry.ip().toString() + "\n";
-    }
+QString deviceReport() {
+    QString out = QStringLiteral("ZERO 设备诊断报告\n时间：") + QDateTime::currentDateTime().toString(Qt::ISODate) + "\n";
+    out += QStringLiteral("产品：") + QSysInfo::prettyProductName() + "\n系统：";
+    out += QSysInfo::kernelType() + " " + QSysInfo::kernelVersion() + "\nCPU：";
+    out += QSysInfo::currentCpuArchitecture() + "\nABI：" + QSysInfo::buildAbi() + "\n";
+    const QStorageInfo st = QStorageInfo::root();
+    if (st.isValid() && st.isReady()) out += QStringLiteral("存储：%1 MiB 总计，%2 MiB 可用\n").arg(st.bytesTotal()/1048576).arg(st.bytesAvailable()/1048576);
+    for (const auto &iface : QNetworkInterface::allInterfaces()) if (iface.flags() & QNetworkInterface::IsUp)
+        for (const auto &entry : iface.addressEntries()) out += iface.humanReadableName()+" "+entry.ip().toString()+"\n";
     return out;
 }
-
-void scanFile(QWidget *parent)
-{
-    const QString path = QFileDialog::getOpenFileName(parent, QStringLiteral("选择待分析文件"));
-    if (path.isEmpty()) return;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(parent, QStringLiteral("读取失败"), file.errorString());
-        return;
-    }
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    while (!file.atEnd()) {
-        const QByteArray chunk = file.read(1024 * 1024);
-        if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
-            QMessageBox::warning(parent, QStringLiteral("读取失败"), file.errorString());
-            return;
-        }
-        hash.addData(chunk);
-    }
-    const QFileInfo info(path);
-    const QString report = QStringLiteral("静态文件检查结果\n\n文件：%1\n大小：%2 bytes\n修改时间：%3\nSHA-256：\n%4\n\n说明：本功能只计算文件哈希和基础元数据，不会执行样本，也不代表已完成恶意软件判定。")
-        .arg(info.fileName()).arg(info.size())
-        .arg(info.lastModified().toString(Qt::ISODate))
-        .arg(QString::fromLatin1(hash.result().toHex()));
-    showReport(parent, QStringLiteral("文件静态分析"), report);
+QString fileAnalysis(const QString &path) {
+    QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("读取失败：")+f.errorString();
+    QCryptographicHash hash(QCryptographicHash::Sha256); QByteArray head;
+    while (!f.atEnd()) { QByteArray chunk=f.read(1024*1024); if(head.size()<4096)head+=chunk.left(4096-head.size()); hash.addData(chunk); }
+    const QFileInfo info(path); QString out=QStringLiteral("文件：%1\n大小：%2 bytes\nSHA-256：%3\n")
+        .arg(info.fileName()).arg(info.size()).arg(QString::fromLatin1(hash.result().toHex()));
+    if (head.startsWith("MZ") && head.size() >= 64) {
+        auto u16=[&](int p){return quint16(quint8(head[p]) | (quint16(quint8(head[p+1]))<<8));};
+        auto u32=[&](int p){return quint32(u16(p)) | (quint32(u16(p+2))<<16);};
+        const quint32 pe=u32(0x3c);
+        out += QStringLiteral("\nPE 静态头检查：");
+        if (pe+24 <= quint32(head.size()) && head.mid(pe,4)=="PE\\0\\0") {
+            const quint16 machine=u16(pe+4), sections=u16(pe+6), opt=u16(pe+20);
+            out += QStringLiteral("\n签名有效\nMachine: 0x%1\n节数量：%2\nOptionalHeader 大小：%3\n")
+                .arg(machine,4,16,QChar('0')).arg(sections).arg(opt);
+            out += (machine==0x8664 ? "架构：x86-64\n" : machine==0x14c ? "架构：x86\n" : "架构：其他/未知\n");
+        } else out += QStringLiteral("\nDOS MZ 头存在，但 PE 签名无效或超出当前读取范围。\n");
+    } else out += QStringLiteral("\n不是标准 MZ/PE 文件。\n");
+    out += QStringLiteral("\n说明：静态元数据检查，不执行文件，不代表恶意软件判定。");
+    return out;
+}
+void scanFile(QWidget *parent) {
+    const QString p=QFileDialog::getOpenFileName(parent,"选择分析文件"); if(p.isEmpty())return;
+    showReport(parent,"文件静态分析",fileAnalysis(p));
 }
 }
-
-ModulePage::ModulePage(const QString &title, const QString &description,
-                       const QStringList &features, QWidget *parent)
-    : QWidget(parent)
-{
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(18, 18, 18, 22);
-    layout->setSpacing(14);
-
-    auto *heading = new QLabel(title, this);
-    heading->setStyleSheet("font-size:24px;font-weight:700;color:#edf4ff;");
-    layout->addWidget(heading);
-
-    auto *desc = new QLabel(description, this);
-    desc->setWordWrap(true);
-    desc->setStyleSheet("color:#a9bad0;font-size:14px;");
-    layout->addWidget(desc);
-
-    auto *status = new QLabel(QStringLiteral("本页提供真实的本机诊断/文件分析操作；未接入的功能会明确标注。"), this);
-    status->setWordWrap(true);
-    status->setStyleSheet("padding:10px;background:#183b32;color:#9be2bd;border-radius:8px;");
-    layout->addWidget(status);
-
-    if (title.contains(QStringLiteral("Android")) || title.contains(QStringLiteral("ADB"))) {
-        auto *device = new QPushButton(QStringLiteral("读取设备信息 / 存储 / 网络"), this);
-        auto *exportButton = new QPushButton(QStringLiteral("导出设备诊断报告"), this);
-        device->setMinimumHeight(48);
-        exportButton->setMinimumHeight(48);
-        connect(device, &QPushButton::clicked, this, [this] {
-            showReport(this, QStringLiteral("设备诊断"), deviceReport());
+ModulePage::ModulePage(const QString &title,const QString &description,const QStringList &features,QWidget *parent):QWidget(parent) {
+    auto *layout=new QVBoxLayout(this); layout->setContentsMargins(16,16,16,20); layout->setSpacing(10);
+    auto *heading=new QLabel(title,this); heading->setStyleSheet("font-size:23px;font-weight:700;color:#edf4ff;"); layout->addWidget(heading);
+    auto *desc=new QLabel(description,this); desc->setWordWrap(true); desc->setStyleSheet("color:#a9bad0;"); layout->addWidget(desc);
+    if(title.contains("Android") || title.contains("ADB") || title.contains("Shell")) {
+        auto *host=new QLineEdit(this); host->setPlaceholderText("运行 ADB Server 的电脑 IP，例如 192.168.1.20");
+        auto *port=new QLineEdit("5037",this); port->setMaximumWidth(90); auto *serial=new QComboBox(this);
+        auto *row=new QHBoxLayout; row->addWidget(host,1); row->addWidget(port); layout->addLayout(row);
+        auto *refresh=new QPushButton("连接 ADB Server / 刷新设备",this); layout->addWidget(refresh);
+        auto *cmd=new QLineEdit("getprop ro.product.model",this); cmd->setPlaceholderText("只读命令：getprop、id、df、dumpsys battery、logcat -d -t 300");
+        auto *run=new QPushButton("执行只读 Shell 命令",this); auto *log=new QPushButton("读取最近 300 行 Logcat",this);
+        layout->addWidget(serial); layout->addWidget(cmd); layout->addWidget(run); layout->addWidget(log);
+        auto *out=new QTextEdit(this); out->setReadOnly(true); out->setPlaceholderText("ADB 输出和错误信息"); layout->addWidget(out,1);
+        auto *notice=new QLabel("连接方式：连接到同一网络中已启动且允许远程访问的电脑 ADB Server（TCP 5037）。请勿将 ADB Server 暴露到公网。此功能不是 Android 无线配对向导。",this);
+        notice->setWordWrap(true); notice->setStyleSheet("color:#e4bd75;font-size:12px;"); layout->addWidget(notice);
+        auto parsePort=[port](){bool ok=false;int p=port->text().toInt(&ok);return quint16(ok&&p>0&&p<=65535?p:5037);};
+        connect(refresh,&QPushButton::clicked,this,[host,parsePort,serial,out]{
+            QString err; const auto list=AdbClient::devices(host->text().trimmed(),parsePort(),&err);
+            serial->clear(); serial->addItems(list); out->setPlainText(err.isEmpty()?(list.isEmpty()?"未发现设备。请检查电脑 ADB Server 是否监听局域网地址。":"发现设备："+list.join("\n")):err);
         });
-        connect(exportButton, &QPushButton::clicked, this, [this] {
-            const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("保存诊断报告"), QStringLiteral("ZERO-device-report.txt"), QStringLiteral("文本文件 (*.txt)"));
-            if (path.isEmpty()) return;
-            QFile file(path);
-            if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-                QMessageBox::warning(this, QStringLiteral("保存失败"), file.errorString());
-                return;
-            }
-            file.write(deviceReport().toUtf8());
-            QMessageBox::information(this, QStringLiteral("导出完成"), QStringLiteral("诊断报告已保存。"));
-        });
-        layout->addWidget(device);
-        layout->addWidget(exportButton);
-        auto *notice = new QLabel(QStringLiteral("注意：当前尚未包含 ADB 客户端协议。这些按钮读取应用可访问的本机系统信息，不会伪称已连接 ADB。"), this);
-        notice->setWordWrap(true);
-        notice->setStyleSheet("color:#e4bd75;font-size:12px;");
-        layout->addWidget(notice);
-    } else if (title.contains(QStringLiteral("病毒")) || title.contains(QStringLiteral("逆向"))) {
-        auto *scan = new QPushButton(QStringLiteral("选择文件并计算 SHA-256"), this);
-        scan->setMinimumHeight(48);
-        connect(scan, &QPushButton::clicked, this, [this] { scanFile(this); });
-        layout->addWidget(scan);
-        auto *notice = new QLabel(QStringLiteral("当前实现为静态元数据与哈希检查，不执行文件，也不代表病毒检测结论。"), this);
-        notice->setWordWrap(true);
-        notice->setStyleSheet("color:#e4bd75;font-size:12px;");
-        layout->addWidget(notice);
+        auto execute=[host,parsePort,serial,cmd,out](QString command){if(serial->currentText().isEmpty()){out->setPlainText("请先刷新设备并选择设备。");return;}
+            QString err; const QString result=AdbClient::shell(host->text().trimmed(),parsePort(),serial->currentText(),command,&err);out->setPlainText(err.isEmpty()?result:err);};
+        connect(run,&QPushButton::clicked,this,[execute,cmd]{execute(cmd->text().trimmed());});
+        connect(log,&QPushButton::clicked,this,[execute]{execute("logcat -d -t 300");});
+    } else if(title.contains("逆向") || title.contains("病毒") || title.contains("PE")) {
+        auto *scan=new QPushButton("选择文件：SHA-256 + PE 头静态解析",this); layout->addWidget(scan);
+        connect(scan,&QPushButton::clicked,this,[this]{scanFile(this);});
+        auto *tip=new QLabel("支持哈希和基础 PE/DOS 头字段检查。当前不是完整反汇编器，也不是 YARA 官方引擎。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("设置")) {
+        auto *info=new QLabel("ZERO 2.0.0\nAndroid ARM64\nADB 通过局域网连接外部 ADB Server。",this);layout->addWidget(info);
     } else {
-        auto *notice = new QLabel(QStringLiteral("此模块的真实业务功能尚未实现；下面的列表仅为规划项。"), this);
-        notice->setWordWrap(true);
-        notice->setStyleSheet("color:#e4bd75;font-size:12px;");
-        layout->addWidget(notice);
+        auto *notice=new QLabel("本页目前不提供完整系统级执行能力。下方为模块规划；尚未接入的能力不会标记为已完成。",this);
+        notice->setWordWrap(true); notice->setStyleSheet("color:#e4bd75;"); layout->addWidget(notice);
     }
-
-    auto *listTitle = new QLabel(QStringLiteral("功能规划"), this);
-    listTitle->setStyleSheet("font-size:16px;font-weight:700;color:#edf4ff;");
-    layout->addWidget(listTitle);
-    auto *items = new QTextEdit(this);
-    items->setReadOnly(true);
-    items->setMaximumHeight(190);
-    items->setPlainText(features.join(QStringLiteral("\n")));
-    items->setStyleSheet("background:#121d2a;border:1px solid #29394d;border-radius:10px;padding:8px;color:#e6eef8;");
-    layout->addWidget(items, 1);
-
-    auto *foot = new QLabel(QStringLiteral("ZERO · 仅将有实际回调的操作标记为已实现。"), this);
-    foot->setWordWrap(true);
-    foot->setStyleSheet("color:#8193a9;font-size:11px;");
-    layout->addWidget(foot);
+    auto *items=new QTextEdit(this);items->setReadOnly(true);items->setMaximumHeight(150);items->setPlainText(features.join("\n"));layout->addWidget(items);
 }
