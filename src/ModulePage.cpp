@@ -80,6 +80,18 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         auto *run=new QPushButton("执行只读 Shell 命令",this); auto *log=new QPushButton("读取最近 300 行 Logcat",this);
         layout->addWidget(serial); layout->addWidget(cmd); layout->addWidget(run); layout->addWidget(log);
         auto *out=new QTextEdit(this); out->setReadOnly(true); out->setPlaceholderText("ADB 输出和错误信息"); layout->addWidget(out,1);
+        auto *deviceInfo=new QPushButton("查看本机设备 / 存储 / 网络诊断",this);
+        auto *exportInfo=new QPushButton("导出设备诊断 TXT",this);
+        layout->addWidget(deviceInfo);layout->addWidget(exportInfo);
+        connect(deviceInfo,&QPushButton::clicked,this,[out]{out->setPlainText(deviceReport());});
+        connect(exportInfo,&QPushButton::clicked,this,[this,out]{
+            const QString path=QFileDialog::getSaveFileName(this,"导出设备诊断","ZERO-device-report.txt","Text (*.txt)");
+            if(path.isEmpty())return;
+            QSaveFile file(path);
+            if(!file.open(QIODevice::WriteOnly)||file.write(deviceReport().toUtf8())<0||!file.commit())
+                QMessageBox::warning(this,"导出失败",file.errorString());
+            else out->setPlainText("设备诊断报告已导出：\n"+path);
+        });
         auto *installApk=new QPushButton("选择 APK：查看包名/权限并安装",this);
         auto *packageName=new QLineEdit(this);packageName->setPlaceholderText("卸载包名，例如 com.example.app");
         auto *uninstallApk=new QPushButton("请求系统确认卸载",this);

@@ -93,7 +93,7 @@ QWidget *MainWindow::makeDashboard()
         {"逆向分析中心","PE · DLL · 汇编"},
         {"Windows C++","C++20 · CMake"},
         {"Android / ADB","设备诊断 · APK"},
-        {"Shell 实验室","只读诊断 · 清理预览"},
+        {"Shell 实验室","ADB 只读诊断命令"},
         {"病毒分析实验室","静态分析 · YARA"},
         {"AI 编程中心","代码 · 调试 · 构建"},
         {"Mod 管理中心","项目 · 配置 · 版本"}
