@@ -51,12 +51,14 @@ bool selfTest(QString*error){
  auto p32=[&](int p,quint32 v){p16(p,int(v));p16(p+2,int(v>>16));};
  p32(0x3c,0x80);b.replace(0x80,4,QByteArray("PE\\0\\0",4));p16(0x84,0x8664);p16(0x86,1);p16(0x94,0xf0);p16(0x98,0x20b);p32(0x98+56,0x2000);p32(0x98+60,0x200);
  QTemporaryFile sample; if(!sample.open()||sample.write(b)!=b.size()||!sample.flush()){if(error)*error="无法创建 PE 测试样本";return false;}
- const QString samplePath=sample.fileName();sample.close();\n  const QString report=analyzePe(samplePath);
+ const QString samplePath=sample.fileName();sample.close();
+  const QString report=analyzePe(samplePath);
  if(!report.contains("x86-64")||!report.contains("SHA-256")){if(error)*error="PE 静态解析自检失败："+report;return false;}
  QTemporaryFile rules;if(!rules.open()){if(error)*error="无法创建规则测试文件";return false;}
  const QByteArray rule("rule TestRule { strings: $a = \"MZ\" condition: $a }");
  if(rules.write(rule)!=rule.size()||!rules.flush()){if(error)*error="无法写入规则测试文件";return false;}
- const QString rulesPath=rules.fileName();rules.close();\n  const QString scan=scanYaraSubset(samplePath,rulesPath);
+ const QString rulesPath=rules.fileName();rules.close();
+  const QString scan=scanYaraSubset(samplePath,rulesPath);
  if(!scan.contains("TestRule: MATCH")){if(error)*error="规则扫描自检失败："+scan;return false;}
  return true;
 }
