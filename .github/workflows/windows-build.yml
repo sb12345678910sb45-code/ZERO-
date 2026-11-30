@@ -28,14 +28,12 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           windeployqt --release --compiler-runtime --dir dist build/Release/ZERO.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item build/Release/ZERO.exe dist/ZERO.exe
       - name: Smoke launch
         shell: pwsh
         run: |
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $p = Start-Process -FilePath (Resolve-Path "dist/ZERO.exe") -PassThru
-          Start-Sleep -Seconds 4
-          if ($p.HasExited) { throw "ZERO.exe exited during smoke launch" }
-          Stop-Process -Id $p.Id -Force
+          & (Resolve-Path "dist/ZERO.exe") --self-test
+          if ($LASTEXITCODE -ne 0) { throw "ZERO.exe self-test failed" }
       - name: Upload Windows application
         uses: actions/upload-artifact@v4
         with:
