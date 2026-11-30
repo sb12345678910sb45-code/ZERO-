@@ -167,10 +167,13 @@ QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
 #endif
 }
 bool selfTest(QString*error){
- QByteArray b("MZ");b.resize(512);b[0]='M';b[1]='Z';
+ QByteArray b("MZ");b.resize(1024);b[0]='M';b[1]='Z';
  auto p16=[&](int p,int v){b[p]=char(v);b[p+1]=char(v>>8);};
  auto p32=[&](int p,quint32 v){p16(p,int(v));p16(p+2,int(v>>16));};
  p32(0x3c,0x80);b.replace(0x80,4,QByteArray("PE\0\0",4));p16(0x84,0x8664);p16(0x86,1);p16(0x94,0xf0);p16(0x98,0x20b);p32(0x98+56,0x2000);p32(0x98+60,0x200);
+ const int section=0x80+24+0xf0;
+ b.replace(section,5,".text");p32(section+8,0x100);p32(section+12,0x1000);p32(section+16,0x200);p32(section+20,0x200);p32(section+36,0x60000020);
+ b[0x200]=char(0x48);b[0x201]=char(0x89);b[0x202]=char(0xd8);b[0x203]=char(0xc3);
  QTemporaryFile sample; if(!sample.open()||sample.write(b)!=b.size()||!sample.flush()){if(error)*error="无法创建 PE 测试样本";return false;}
  const QString samplePath=sample.fileName();sample.close();
   const QString report=analyzePe(samplePath);
