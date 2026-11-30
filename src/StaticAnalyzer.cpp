@@ -8,6 +8,9 @@
 #include <QTemporaryFile>
 #include <capstone/capstone.h>
 #include <cstdint>
+#ifdef ZERO_HAS_YARA
+#include <yara.h>
+#endif
 namespace {
 quint16 r16(const QByteArray&b,qsizetype p){return p>=0&&p+2<=b.size()?quint16(quint8(b[p])|(quint16(quint8(b[p+1]))<<8)):0;}
 quint32 r32(const QByteArray&b,qsizetype p){return quint32(r16(b,p))|(quint32(r16(b,p+2))<<16);}
@@ -17,6 +20,23 @@ bool load(const QString&p,QByteArray&b,QString&e){QFile f(p);if(!f.open(QIODevic
 bool mapRva(quint32 r,const QVector<Sec>&ss,quint32 hdr,qsizetype sz,qsizetype&o){if(r<hdr&&r<quint32(sz)){o=r;return true;}for(const auto&s:ss){quint64 span=qMax(s.vs,s.rs);if(r>=s.va&&quint64(r)<quint64(s.va)+span){quint64 x=quint64(s.raw)+r-s.va;if(x<quint64(sz)&&x<quint64(s.raw)+s.rs){o=qsizetype(x);return true;}}}return false;}
 QString arch(quint16 m){switch(m){case 0x14c:return "x86";case 0x8664:return "x86-64";case 0xaa64:return "ARM64";case 0x1c0:return "ARM";case 0x1c4:return "ARMv7";default:return QString("未知 (0x%1)").arg(m,4,16,QChar('0'));}}
 }
+
+#ifdef ZERO_HAS_YARA
+namespace {
+struct YaraCompileLog { QStringList messages; };
+struct YaraMatchLog { int matches = 0; };
+void yaraCompilerMessage(int level,const char *file,int line,const YR_RULE *,const char *message,void *user) {
+    auto *log=static_cast<YaraCompileLog *>(user);
+    log->messages << QString("%1:%2: %3").arg(QString::fromUtf8(file ? file : "<rules>")).arg(line).arg(QString::fromUtf8(message ? message : ""));
+    Q_UNUSED(level);
+}
+int yaraScanMessage(YR_SCAN_CONTEXT *,int message,void *,void *user) {
+    if(message==CALLBACK_MSG_RULE_MATCHING) ++static_cast<YaraMatchLog *>(user)->matches;
+    return CALLBACK_CONTINUE;
+}
+}
+#endif
+
 namespace StaticAnalyzer {
 QString analyzePe(const QString&path){
  QByteArray b;QString e;if(!load(path,b,e))return "读取失败："+e;
@@ -60,6 +80,36 @@ QString analyzePe(const QString&path){
  o+="\n静态分析结果，不执行样本，不构成恶意软件判定。";return o;
 }
 QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
+#ifdef ZERO_HAS_YARA
+ QFile rulesFile(rulesPath);
+ if(!rulesFile.open(QIODevice::ReadOnly))return "规则读取失败："+rulesFile.errorString();
+ QByteArray ruleText=rulesFile.readAll();ruleText.append('\0');
+ if(yr_initialize()!=ERROR_SUCCESS)return "YARA 初始化失败。";
+ YR_COMPILER *compiler=nullptr;YR_RULES *compiled=nullptr;YaraCompileLog compileLog;YaraMatchLog matchLog;
+ int result=yr_compiler_create(&compiler);
+ if(result==ERROR_SUCCESS){
+  yr_compiler_set_callback(compiler,yaraCompilerMessage,&compileLog);
+  const int errors=yr_compiler_add_string(compiler,ruleText.constData(),nullptr);
+  if(errors==0)result=yr_compiler_get_rules(compiler,&compiled);
+  else result=ERROR_INVALID_FILE;
+ }
+ QString report;
+ if(result==ERROR_SUCCESS&&compiled){
+  const QByteArray sampleName=QFile::encodeName(samplePath);
+  result=yr_rules_scan_file(compiled,sampleName.constData(),SCAN_FLAGS_REPORT_RULES_MATCHING,yaraScanMessage,&matchLog,60);
+  report=QString("官方 YARA 4.5.5 扫描完成\n样本：%1\n命中规则数：%2\n扫描返回码：%3")
+      .arg(QFileInfo(samplePath).fileName()).arg(matchLog.matches).arg(result);
+ }else{
+  char errorMessage[1024]={0};
+  if(compiler)yr_compiler_get_error_message(compiler,errorMessage,sizeof(errorMessage));
+  report="YARA 规则编译失败：\n"+QString::fromUtf8(errorMessage)+"\n"+compileLog.messages.join("\n");
+ }
+ if(compiled)yr_rules_destroy(compiled);
+ if(compiler)yr_compiler_destroy(compiler);
+ yr_finalize();
+ return report;
+#else
+
  QByteArray sample,rules;QString e;if(!load(samplePath,sample,e))return "样本读取失败："+e;if(!load(rulesPath,rules,e))return "规则读取失败："+e;
  QString src=QString::fromUtf8(rules);QRegularExpression rr(R"(rule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\})");auto it=rr.globalMatch(src);QStringList out;int totalRules=0,matched=0;
  while(it.hasNext()){auto m=it.next();++totalRules;QString body=m.captured(2);int sp=body.indexOf(QRegularExpression(R"(\bstrings\s*:)")),cp=body.indexOf(QRegularExpression(R"(\bcondition\s*:)"));if(sp<0||cp<=sp){out<<m.captured(1)+": 无效规则结构";continue;}
@@ -69,6 +119,8 @@ QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
  out<<QString("%1: %2（字符串命中 %3/%4）").arg(m.captured(1),yes?"MATCH":"no match").arg(h).arg(n);if(yes)++matched;
  }
  if(!totalRules)return "没有识别到规则。";return QString("ZERO 规则扫描\n样本：%1\n规则数：%2\n命中：%3\n\n%4\n\n支持子集：ASCII 字符串、nocase、any/all of them、简单 $a and/or $b。不是完整官方 YARA，不支持模块、正则、hex 通配符和复杂表达式。").arg(QFileInfo(samplePath).fileName()).arg(totalRules).arg(matched).arg(out.join("\n"));
+
+#endif
 }
 bool selfTest(QString*error){
  QByteArray b("MZ");b.resize(512);b[0]='M';b[1]='Z';

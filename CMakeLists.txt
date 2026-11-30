@@ -40,6 +40,12 @@ qt_add_executable(ZERO
     src/StaticAnalyzer.cpp
 )
 target_link_libraries(ZERO PRIVATE Qt6::Widgets Qt6::Network capstone_static)
+if(ANDROID)
+    set(YARA_ANDROID_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/yara-android")
+    target_include_directories(ZERO PRIVATE "${YARA_ANDROID_ROOT}/include")
+    target_link_libraries(ZERO PRIVATE "${YARA_ANDROID_ROOT}/lib/libyara.a" z m)
+    target_compile_definitions(ZERO PRIVATE ZERO_HAS_YARA=1)
+endif()
 
 target_compile_definitions(ZERO PRIVATE ZERO_VERSION="${PROJECT_VERSION}")
 

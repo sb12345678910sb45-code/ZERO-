@@ -42,6 +42,10 @@ jobs:
           arch: android_arm64_v8a
           install-deps: true
 
+      - name: Build official YARA 4.5.5 for Android ARM64
+        shell: bash
+        run: bash scripts/build-yara-android.sh
+
       - name: Prepare Android package manifest
         shell: bash
         run: |
