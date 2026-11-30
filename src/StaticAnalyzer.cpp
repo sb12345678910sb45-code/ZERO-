@@ -174,13 +174,17 @@ bool selfTest(QString*error){
  QTemporaryFile sample; if(!sample.open()||sample.write(b)!=b.size()||!sample.flush()){if(error)*error="无法创建 PE 测试样本";return false;}
  const QString samplePath=sample.fileName();sample.close();
   const QString report=analyzePe(samplePath);
- if(!report.contains("x86-64")||!report.contains("SHA-256")){if(error)*error="PE 静态解析自检失败："+report;return false;}
+ if(!report.contains("x86-64")||!report.contains("SHA-256")||!report.contains("[Entry-point disassembly]")||!report.contains("mov")){if(error)*error="PE / Capstone 入口点分析自检失败："+report;return false;}
  QTemporaryFile rules;if(!rules.open()){if(error)*error="无法创建规则测试文件";return false;}
  const QByteArray rule("rule TestRule { strings: $a = \"MZ\" condition: $a }");
  if(rules.write(rule)!=rule.size()||!rules.flush()){if(error)*error="无法写入规则测试文件";return false;}
  const QString rulesPath=rules.fileName();rules.close();
   const QString scan=scanYaraSubset(samplePath,rulesPath);
- if(!scan.contains("TestRule: MATCH")){if(error)*error="规则扫描自检失败："+scan;return false;}
+ #ifdef ZERO_HAS_YARA
+ if(!scan.contains("命中规则数：1")){if(error)*error="官方 YARA 扫描自检失败："+scan;return false;}
+#else
+ if(!scan.contains("TestRule: MATCH")){if(error)*error="YARA 规则扫描自检失败："+scan;return false;}
+#endif
  csh h=0;
  if(cs_open(CS_ARCH_X86,CS_MODE_64,&h)!=CS_ERR_OK){if(error)*error="Capstone 初始化失败";return false;}
  const uint8_t code[]={0x48,0x89,0xd8};cs_insn *decoded=nullptr;
