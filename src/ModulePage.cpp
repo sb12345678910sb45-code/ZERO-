@@ -1,5 +1,6 @@
 #include "ModulePage.h"
 #include "AdbClient.h"
+#include "StaticAnalyzer.h"
 
 #include <QCryptographicHash>
 #include <QApplication>
@@ -41,27 +42,7 @@ QString deviceReport() {
         for (const auto &entry : iface.addressEntries()) out += iface.humanReadableName()+" "+entry.ip().toString()+"\n";
     return out;
 }
-QString fileAnalysis(const QString &path) {
-    QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("读取失败：")+f.errorString();
-    QCryptographicHash hash(QCryptographicHash::Sha256); QByteArray head;
-    while (!f.atEnd()) { QByteArray chunk=f.read(1024*1024); if(head.size()<4096)head+=chunk.left(4096-head.size()); hash.addData(chunk); }
-    const QFileInfo info(path); QString out=QStringLiteral("文件：%1\n大小：%2 bytes\nSHA-256：%3\n")
-        .arg(info.fileName()).arg(info.size()).arg(QString::fromLatin1(hash.result().toHex()));
-    if (head.startsWith("MZ") && head.size() >= 64) {
-        auto u16=[&](int p){return quint16(quint8(head[p]) | (quint16(quint8(head[p+1]))<<8));};
-        auto u32=[&](int p){return quint32(u16(p)) | (quint32(u16(p+2))<<16);};
-        const quint32 pe=u32(0x3c);
-        out += QStringLiteral("\nPE 静态头检查：");
-        if (pe+24 <= quint32(head.size()) && head.mid(pe,4)=="PE\\0\\0") {
-            const quint16 machine=u16(pe+4), sections=u16(pe+6), opt=u16(pe+20);
-            out += QStringLiteral("\n签名有效\nMachine: 0x%1\n节数量：%2\nOptionalHeader 大小：%3\n")
-                .arg(machine,4,16,QChar('0')).arg(sections).arg(opt);
-            out += (machine==0x8664 ? "架构：x86-64\n" : machine==0x14c ? "架构：x86\n" : "架构：其他/未知\n");
-        } else out += QStringLiteral("\nDOS MZ 头存在，但 PE 签名无效或超出当前读取范围。\n");
-    } else out += QStringLiteral("\n不是标准 MZ/PE 文件。\n");
-    out += QStringLiteral("\n说明：静态元数据检查，不执行文件，不代表恶意软件判定。");
-    return out;
-}
+QString fileAnalysis(const QString &path) { return StaticAnalyzer::analyzePe(path); }
 void scanFile(QWidget *parent) {
     const QString p=QFileDialog::getOpenFileName(parent,"选择分析文件"); if(p.isEmpty())return;
     showReport(parent,"文件静态分析",fileAnalysis(p));
@@ -92,9 +73,18 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         connect(run,&QPushButton::clicked,this,[execute,cmd]{execute(cmd->text().trimmed());});
         connect(log,&QPushButton::clicked,this,[execute]{execute("logcat -d -t 300");});
     } else if(title.contains("逆向") || title.contains("病毒") || title.contains("PE")) {
-        auto *scan=new QPushButton("选择文件：SHA-256 + PE 头静态解析",this); layout->addWidget(scan);
+        auto *scan=new QPushButton("选择文件：PE 节表、架构、入口点、导入 DLL",this); layout->addWidget(scan);
         connect(scan,&QPushButton::clicked,this,[this]{scanFile(this);});
-        auto *tip=new QLabel("支持哈希和基础 PE/DOS 头字段检查。当前不是完整反汇编器，也不是 YARA 官方引擎。",this);tip->setWordWrap(true);layout->addWidget(tip);
+        auto *sample=new QLineEdit(this);sample->setPlaceholderText("样本文件路径");
+        auto *pickSample=new QPushButton("选择样本文件",this);
+        auto *rules=new QLineEdit(this);rules->setPlaceholderText(".yar / .yara 规则文件路径");
+        auto *pickRules=new QPushButton("选择规则文件",this);
+        auto *run=new QPushButton("执行规则扫描",this);auto *out=new QTextEdit(this);out->setReadOnly(true);out->setMaximumHeight(190);
+        layout->addWidget(sample);layout->addWidget(pickSample);layout->addWidget(rules);layout->addWidget(pickRules);layout->addWidget(run);layout->addWidget(out);
+        connect(pickSample,&QPushButton::clicked,this,[sample,this]{auto p=QFileDialog::getOpenFileName(this,"选择样本");if(!p.isEmpty())sample->setText(p);});
+        connect(pickRules,&QPushButton::clicked,this,[rules,this]{auto p=QFileDialog::getOpenFileName(this,"选择规则",QString(),"YARA (*.yar *.yara);;All files (*)");if(!p.isEmpty())rules->setText(p);});
+        connect(run,&QPushButton::clicked,this,[sample,rules,out]{if(sample->text().isEmpty()||rules->text().isEmpty()){out->setPlainText("请先选择样本和规则文件。");return;}out->setPlainText(StaticAnalyzer::scanYaraSubset(sample->text(),rules->text()));});
+        auto *tip=new QLabel("支持 PE COFF/Optional Header、节表、导入 DLL 和 ASCII 字符串。规则扫描仅支持标注的 YARA 语法子集，不是完整官方 YARA 引擎；不会执行样本。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("设置")) {
         auto *info=new QLabel("ZERO 2.0.0\nAndroid ARM64\nADB 通过局域网连接外部 ADB Server。",this);layout->addWidget(info);
     } else {

@@ -1,11 +1,12 @@
 #include "MainWindow.h"
+#include "StaticAnalyzer.h"
 #include <QApplication>
 #include <QFont>
 #include <cstring>
 
 int main(int argc, char *argv[])
 {
-    if (argc > 1 && std::strcmp(argv[1], "--self-test") == 0) return 0;
+    if (argc > 1 && std::strcmp(argv[1], "--self-test") == 0) { QString error; return StaticAnalyzer::selfTest(&error) ? 0 : 2; }
     QApplication app(argc, argv);
     QApplication::setApplicationName("ZERO");
     QApplication::setApplicationVersion(ZERO_VERSION);

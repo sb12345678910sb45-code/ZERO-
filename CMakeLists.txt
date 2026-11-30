@@ -19,6 +19,8 @@ qt_add_executable(ZERO
     src/ModulePage.cpp
     src/AdbClient.h
     src/AdbClient.cpp
+    src/StaticAnalyzer.h
+    src/StaticAnalyzer.cpp
 )
 target_link_libraries(ZERO PRIVATE Qt6::Widgets Qt6::Network)
 

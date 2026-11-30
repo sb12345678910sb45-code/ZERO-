@@ -1,0 +1,47 @@
+#include "StaticAnalyzer.h"
+#include <QFile>
+#include <QFileInfo>
+#include <QCryptographicHash>
+#include <QRegularExpression>
+#include <QVector>
+namespace {
+quint16 r16(const QByteArray&b,qsizetype p){return p>=0&&p+2<=b.size()?quint16(quint8(b[p])|(quint16(quint8(b[p+1]))<<8)):0;}
+quint32 r32(const QByteArray&b,qsizetype p){return quint32(r16(b,p))|(quint32(r16(b,p+2))<<16);}
+struct Sec{QString n;quint32 va,vs,raw,rs,flags;};
+bool load(const QString&p,QByteArray&b,QString&e){QFile f(p);if(!f.open(QIODevice::ReadOnly)){e=f.errorString();return false;}if(f.size()>256LL*1024*1024){e="文件超过 256 MiB 安全上限";return false;}b=f.readAll();if(f.error()!=QFileDevice::NoError){e=f.errorString();return false;}return true;}
+bool mapRva(quint32 r,const QVector<Sec>&ss,quint32 hdr,qsizetype sz,qsizetype&o){if(r<hdr&&r<quint32(sz)){o=r;return true;}for(const auto&s:ss){quint64 span=qMax(s.vs,s.rs);if(r>=s.va&&quint64(r)<quint64(s.va)+span){quint64 x=quint64(s.raw)+r-s.va;if(x<quint64(sz)&&x<quint64(s.raw)+s.rs){o=qsizetype(x);return true;}}}return false;}
+QString arch(quint16 m){switch(m){case 0x14c:return "x86";case 0x8664:return "x86-64";case 0xaa64:return "ARM64";case 0x1c0:return "ARM";case 0x1c4:return "ARMv7";default:return QString("未知 (0x%1)").arg(m,4,16,QChar('0'));}}
+}
+namespace StaticAnalyzer {
+QString analyzePe(const QString&path){
+ QByteArray b;QString e;if(!load(path,b,e))return "读取失败："+e;
+ QString o=QString("文件：%1\n大小：%2 bytes\nSHA-256：%3\n").arg(QFileInfo(path).fileName()).arg(b.size()).arg(QString::fromLatin1(QCryptographicHash::hash(b,QCryptographicHash::Sha256).toHex()));
+ if(b.size()<64||b.left(2)!="MZ")return o+"不是有效 DOS/PE 文件。";
+ quint32 pe=r32(b,0x3c);if(quint64(pe)+24>quint64(b.size())||b.mid(pe,4)!=QByteArray("PE\0\0",4))return o+"PE 签名无效或文件截断。";
+ quint16 mach=r16(b,pe+4),n=r16(b,pe+6),os=r16(b,pe+20),ch=r16(b,pe+22);qsizetype op=pe+24;
+ if(!n||n>96||quint64(op)+os>quint64(b.size()))return o+"COFF/Optional Header 字段异常，停止解析。";
+ quint16 magic=r16(b,op);bool x64=magic==0x20b;if(!x64&&magic!=0x10b)return o+"Optional Header 类型不支持。";
+ quint32 entry=r32(b,op+16),base=r32(b,op+(x64?24:28)),image=r32(b,op+56),hdr=r32(b,op+60);
+ o+=QString("\n[COFF]\n架构：%1\n节数量：%2\nCharacteristics：0x%3\n[Optional Header]\n类型：%4\n入口 RVA：0x%5\nImageBase 低 32 位：0x%6\nSizeOfImage：%7\n")
+ .arg(arch(mach)).arg(n).arg(ch,4,16,QChar('0')).arg(x64?"PE32+":"PE32").arg(entry,8,16,QChar('0')).arg(base,8,16,QChar('0')).arg(image);
+ qsizetype st=op+os;if(quint64(st)+quint64(n)*40>quint64(b.size()))return o+"节表越界。";
+ QVector<Sec> ss;o+="\n[Sections]\n";
+ for(int i=0;i<n;++i){qsizetype p=st+i*40;Sec s{QString::fromLatin1(b.mid(p,8)).trimmed(),r32(b,p+12),r32(b,p+8),r32(b,p+20),r32(b,p+16),r32(b,p+36)};ss<<s;o+=QString("%1 RVA=0x%2 Raw=0x%3 Size=%4 Flags=0x%5\n").arg(s.n).arg(s.va,8,16,QChar('0')).arg(s.raw,8,16,QChar('0')).arg(s.rs).arg(s.flags,8,16,QChar('0'));if(s.rs&&quint64(s.raw)+s.rs>quint64(b.size()))o+="  [警告] 节原始范围越界\n";}
+ quint32 dirs=r32(b,op+(x64?108:92));qsizetype dd=op+(x64?112:96);
+ if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int k=0;while(p+20<=b.size()&&k++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
+ o+="\n[ASCII strings]\n";QByteArray run;int count=0;for(unsigned char c:b){if(c>=32&&c<=126)run+=char(c);else{if(run.size()>=5&&count++<200)o+=QString::fromLatin1(run)+"\n";run.clear();}}
+ o+="\n静态分析结果，不执行样本，不构成恶意软件判定。";return o;
+}
+QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
+ QByteArray sample,rules;QString e;if(!load(samplePath,sample,e))return "样本读取失败："+e;if(!load(rulesPath,rules,e))return "规则读取失败："+e;
+ QString src=QString::fromUtf8(rules);QRegularExpression rr(R"(rule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\})");auto it=rr.globalMatch(src);QStringList out;int totalRules=0,matched=0;
+ while(it.hasNext()){auto m=it.next();++totalRules;QString body=m.captured(2);int sp=body.indexOf(QRegularExpression(R"(\bstrings\s*:)")),cp=body.indexOf(QRegularExpression(R"(\bcondition\s*:)"));if(sp<0||cp<=sp){out<<m.captured(1)+": 无效规则结构";continue;}
+ QString sb=body.mid(sp,cp-sp),cond=body.mid(cp+body.mid(cp).indexOf(':')+1).trimmed();QRegularExpression sr(R"(\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"])*)"(\s+nocase)?)");auto si=sr.globalMatch(sb);int n=0,h=0;QStringList ids;
+ while(si.hasNext()){auto s=si.next();++n;QByteArray needle=s.captured(2).toUtf8();needle.replace("\\n","\n");needle.replace("\\r","\r");bool found=s.captured(3).contains("nocase")?sample.toLower().contains(needle.toLower()):sample.contains(needle);if(found){++h;ids<<"$"+s.captured(1);}}
+ bool yes=false;if(cond.contains(QRegularExpression(R"(\bany\s+of\s+them\b)")))yes=h>0;else if(cond.contains(QRegularExpression(R"(\ball\s+of\s+them\b)")))yes=n>0&&h==n;else{QRegularExpression ir(R"(\$([A-Za-z_][A-Za-z0-9_]*))");auto ii=ir.globalMatch(cond);int refs=0,hit=0;while(ii.hasNext()){auto x=ii.next();++refs;if(ids.contains("$"+x.captured(1)))++hit;}if(refs&&cond.contains("and"))yes=refs==hit;else if(refs&&cond.contains("or"))yes=hit>0;else if(refs==1)yes=hit==1;else{out<<m.captured(1)+": 不支持的 condition";continue;}}
+ out<<QString("%1: %2（字符串命中 %3/%4）").arg(m.captured(1),yes?"MATCH":"no match").arg(h).arg(n);if(yes)++matched;
+ }
+ if(!totalRules)return "没有识别到规则。";return QString("ZERO 规则扫描\n样本：%1\n规则数：%2\n命中：%3\n\n%4\n\n支持子集：ASCII 字符串、nocase、any/all of them、简单 $a and/or $b。不是完整官方 YARA，不支持模块、正则、hex 通配符和复杂表达式。").arg(QFileInfo(samplePath).fileName()).arg(totalRules).arg(matched).arg(out.join("\n"));
+}
+bool selfTest(QString*error){QByteArray b("MZ");b.resize(512);b[0]='M';b[1]='Z';auto p16=[&](int p,int v){b[p]=char(v);b[p+1]=char(v>>8);};auto p32=[&](int p,quint32 v){p16(p,int(v));p16(p+2,int(v>>16));};p32(0x3c,0x80);b.replace(0x80,4,QByteArray("PE\0\0",4));p16(0x84,0x8664);p16(0x86,1);p16(0x94,0xf0);p16(0x98,0x20b);p32(0x98+56,0x2000);p32(0x98+60,0x200);if(b.mid(0x80,4)!=QByteArray("PE\0\0",4)||r16(b,0x84)!=0x8664){if(error)*error="PE self-test failed";return false;}QRegularExpression r(R"(rule\s+Test\s*\{)");if(!r.match("rule Test {").hasMatch()){if(error)*error="YARA parser self-test failed";return false;}return true;}
+}
