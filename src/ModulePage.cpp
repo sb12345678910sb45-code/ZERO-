@@ -137,7 +137,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         connect(pickSample,&QPushButton::clicked,this,[sample,this]{auto p=QFileDialog::getOpenFileName(this,"选择样本");if(!p.isEmpty())sample->setText(p);});
         connect(pickRules,&QPushButton::clicked,this,[rules,this]{auto p=QFileDialog::getOpenFileName(this,"选择规则",QString(),"YARA (*.yar *.yara);;All files (*)");if(!p.isEmpty())rules->setText(p);});
         connect(run,&QPushButton::clicked,this,[sample,rules,out]{if(sample->text().isEmpty()||rules->text().isEmpty()){out->setPlainText("请先选择样本和规则文件。");return;}out->setPlainText(StaticAnalyzer::scanYaraSubset(sample->text(),rules->text()));});
-        auto *tip=new QLabel("支持 PE COFF/Optional Header、节表、导入 DLL 和 ASCII 字符串。规则扫描仅支持标注的 YARA 语法子集，不是完整官方 YARA 引擎；不会执行样本。",this);tip->setWordWrap(true);layout->addWidget(tip);
+        auto *tip=new QLabel("支持 PE COFF/Optional Header、节表、导入 DLL、ASCII 字符串和 Capstone 入口点反汇编。规则扫描仅支持标注的 YARA 语法子集，不是完整官方 YARA 引擎；不会执行样本。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("AI 编程")) {
         auto *endpoint=new QLineEdit("https://api.openai.com/v1/chat/completions",this);
         auto *model=new QLineEdit("gpt-4o-mini",this);
