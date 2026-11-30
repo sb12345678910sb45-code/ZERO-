@@ -8,6 +8,7 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <QPushButton>
 #include <QWidget>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -74,7 +75,7 @@ QWidget *MainWindow::makeDashboard()
     layout->setContentsMargins(16, 18, 16, 20);
     layout->setSpacing(16);
 
-    auto *hero = new QLabel("欢迎使用 ZERO\n综合开发工具箱  ·  1.0.0\n游戏系统研究 · 逆向分析 · 多平台开发 · AI 编程");
+    auto *hero = new QLabel("欢迎使用 ZERO\n综合开发工具箱  ·  2.0.0\n游戏系统研究 · 逆向分析 · 多平台开发 · AI 编程");
     hero->setWordWrap(true);
     hero->setStyleSheet("background:#192f49;border:1px solid #315174;border-radius:14px;padding:22px;font-size:17px;font-weight:600;color:#f3f7fc;");
     layout->addWidget(hero);
@@ -98,15 +99,17 @@ QWidget *MainWindow::makeDashboard()
         {"Mod 管理中心","项目 · 配置 · 版本"}
     };
     for (int i=0; i<cards.size(); ++i) {
-        auto *tile = new QLabel(cards[i].first + "\n" + cards[i].second, gridHost);
-        tile->setWordWrap(true);
+        auto *tile = new QPushButton(cards[i].first + "\n" + cards[i].second, gridHost);
+        tile->setCursor(Qt::PointingHandCursor);
         tile->setMinimumHeight(82);
-        tile->setStyleSheet("background:#172536;border:1px solid #2b4058;border-radius:10px;padding:12px;font-weight:600;color:#e7eff9;");
+        tile->setStyleSheet("QPushButton{text-align:left;background:#172536;border:1px solid #2b4058;border-radius:10px;padding:12px;font-weight:600;color:#e7eff9;} QPushButton:pressed{background:#24466a;}");
+        const QString target = cards[i].first;
+        connect(tile, &QPushButton::clicked, this, [this, target] { navigation_->setCurrentText(target); });
         grid->addWidget(tile, i/2, i%2);
     }
     layout->addWidget(gridHost);
 
-    auto *note = new QLabel("提示：当前版本提供可运行的界面框架和模块入口；设备执行、AI 服务及游戏专用适配尚未接入。", page);
+    auto *note = new QLabel("点击下方模块卡片可直接进入工具；具体可用功能以各模块页面的实际操作为准。", page);
     note->setWordWrap(true);
     note->setStyleSheet("color:#91a3b9;font-size:12px;");
     layout->addWidget(note);

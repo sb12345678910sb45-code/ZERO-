@@ -1,6 +1,8 @@
 #include "ModulePage.h"
 
 #include <QCryptographicHash>
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QDialog>
 #include <QFile>
