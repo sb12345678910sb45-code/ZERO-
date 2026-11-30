@@ -155,10 +155,10 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         connect(pick,&QPushButton::clicked,this,[folder,this]{QString p=QFileDialog::getExistingDirectory(this,"选择项目目录");if(!p.isEmpty())folder->setText(p);});
         connect(generate,&QPushButton::clicked,this,[folder,this]{
             QDir dir(folder->text());if(folder->text().isEmpty()||!dir.exists()){QMessageBox::warning(this,"目录无效","请先选择已存在的项目目录。");return;}
-            const QString cm="cmake_minimum_required(VERSION 3.21)\\nproject(MyWindowsApp LANGUAGES CXX)\\nset(CMAKE_CXX_STANDARD 20)\\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\\nadd_executable(MyWindowsApp main.cpp)\\n";
-            const QString src="#include <iostream>\\nint main(){ std::cout << \\"ZERO C++20 project\\\\n\\"; return 0; }\\n";
+            const QString cm=QStringList{"cmake_minimum_required(VERSION 3.21)","project(MyWindowsApp LANGUAGES CXX)","set(CMAKE_CXX_STANDARD 20)","set(CMAKE_CXX_STANDARD_REQUIRED ON)","add_executable(MyWindowsApp main.cpp)"}.join(QChar(10))+QChar(10);
+            const QString src=QStringList{"#include <iostream>","int main(){ std::cout << \\"ZERO C++20 project\\\\n\\"; return 0; }"}.join(QChar(10))+QChar(10);
             auto write=[&](const QString&file,const QString&data){QSaveFile f(dir.filePath(file));return f.open(QIODevice::WriteOnly)&&f.write(data.toUtf8())>=0&&f.commit();};
-            if(write("CMakeLists.txt",cm)&&write("main.cpp",src)&&write("README.txt","Build: cmake -S . -B build && cmake --build build\\n"))QMessageBox::information(this,"完成","CMakeLists.txt、main.cpp 和 README.txt 已生成。请在 Windows 上使用 Visual Studio / CMake 构建。");
+            if(write("CMakeLists.txt",cm)&&write("main.cpp",src)&&write("README.txt",QStringList{"Build: cmake -S . -B build && cmake --build build"}.join(QChar(10))+QChar(10)))QMessageBox::information(this,"完成","CMakeLists.txt、main.cpp 和 README.txt 已生成。请在 Windows 上使用 Visual Studio / CMake 构建。");
             else QMessageBox::warning(this,"失败","项目文件写入失败。");
         });
         auto *tip=new QLabel("ZERO 可生成真实 C++20/CMake 源文件；本 Android 进程不能直接运行 Windows EXE。请在 Windows 环境构建和运行。",this);tip->setWordWrap(true);layout->addWidget(tip);

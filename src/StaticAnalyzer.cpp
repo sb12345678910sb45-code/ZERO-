@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QVector>
+#include <QStringList>
 namespace {
 quint16 r16(const QByteArray&b,qsizetype p){return p>=0&&p+2<=b.size()?quint16(quint8(b[p])|(quint16(quint8(b[p+1]))<<8)):0;}
 quint32 r32(const QByteArray&b,qsizetype p){return quint32(r16(b,p))|(quint32(r16(b,p+2))<<16);}
@@ -36,7 +37,7 @@ QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
  QByteArray sample,rules;QString e;if(!load(samplePath,sample,e))return "样本读取失败："+e;if(!load(rulesPath,rules,e))return "规则读取失败："+e;
  QString src=QString::fromUtf8(rules);QRegularExpression rr(R"(rule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\})");auto it=rr.globalMatch(src);QStringList out;int totalRules=0,matched=0;
  while(it.hasNext()){auto m=it.next();++totalRules;QString body=m.captured(2);int sp=body.indexOf(QRegularExpression(R"(\bstrings\s*:)")),cp=body.indexOf(QRegularExpression(R"(\bcondition\s*:)"));if(sp<0||cp<=sp){out<<m.captured(1)+": 无效规则结构";continue;}
- QString sb=body.mid(sp,cp-sp),cond=body.mid(cp+body.mid(cp).indexOf(':')+1).trimmed();QRegularExpression sr(R"(\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"])*)"(\s+nocase)?)");auto si=sr.globalMatch(sb);int n=0,h=0;QStringList ids;
+ QString sb=body.mid(sp,cp-sp),cond=body.mid(cp+body.mid(cp).indexOf(':')+1).trimmed();QRegularExpression sr(R"YARA(\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"])*)"(\s+nocase)?)YARA");auto si=sr.globalMatch(sb);int n=0,h=0;QStringList ids;
  while(si.hasNext()){auto s=si.next();++n;QByteArray needle=s.captured(2).toUtf8();needle.replace("\\n","\n");needle.replace("\\r","\r");bool found=s.captured(3).contains("nocase")?sample.toLower().contains(needle.toLower()):sample.contains(needle);if(found){++h;ids<<"$"+s.captured(1);}}
  bool yes=false;if(cond.contains(QRegularExpression(R"(\bany\s+of\s+them\b)")))yes=h>0;else if(cond.contains(QRegularExpression(R"(\ball\s+of\s+them\b)")))yes=n>0&&h==n;else{QRegularExpression ir(R"(\$([A-Za-z_][A-Za-z0-9_]*))");auto ii=ir.globalMatch(cond);int refs=0,hit=0;while(ii.hasNext()){auto x=ii.next();++refs;if(ids.contains("$"+x.captured(1)))++hit;}if(refs&&cond.contains("and"))yes=refs==hit;else if(refs&&cond.contains("or"))yes=hit>0;else if(refs==1)yes=hit==1;else{out<<m.captured(1)+": 不支持的 condition";continue;}}
  out<<QString("%1: %2（字符串命中 %3/%4）").arg(m.captured(1),yes?"MATCH":"no match").arg(h).arg(n);if(yes)++matched;
