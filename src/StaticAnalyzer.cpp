@@ -50,8 +50,8 @@ QString analyzePe(const QString&path){
      const size_t byteCount=static_cast<size_t>(qMin<qsizetype>(512,b.size()-entryOffset));
      const size_t instructionCount=cs_disasm(handle,reinterpret_cast<const uint8_t*>(b.constData()+entryOffset),byteCount,base+entry,64,&instructions);
      o+="\n[Entry-point disassembly]\n";
-     if(!count)o+="无法解码入口点字节。\n";
-     for(size_t i=0;i<count;++i)o+=QString("0x%1: %2 %3\n").arg(qulonglong(instructions[i].address),0,16).arg(QString::fromLatin1(instructions[i].mnemonic)).arg(QString::fromLatin1(instructions[i].op_str));
+     if(!instructionCount)o+="无法解码入口点字节。\n";
+     for(size_t i=0;i<instructionCount;++i)o+=QString("0x%1: %2 %3\n").arg(qulonglong(instructions[i].address),0,16).arg(QString::fromLatin1(instructions[i].mnemonic)).arg(QString::fromLatin1(instructions[i].op_str));
      if(instructions)cs_free(instructions,instructionCount);
      cs_close(&handle);
     }else o+="\nCapstone 初始化失败。\n";
