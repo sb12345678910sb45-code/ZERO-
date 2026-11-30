@@ -98,7 +98,20 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
             QMessageBox::information(nullptr,"APK 卸载","此功能仅在 Android 上调用系统卸载确认界面。");
 #endif
         });
-        auto *notice=new QLabel("连接方式：连接到同一网络中已启动且允许远程访问的电脑 ADB Server（TCP 5037）。请勿将 ADB Server 暴露到公网。此功能不是 Android 无线配对向导。",this);
+        auto *pairIp=new QLineEdit(this);pairIp->setPlaceholderText("无线调试设备 IP，例如 192.168.1.35");
+        auto *pairPort=new QLineEdit("37099",this);pairPort->setPlaceholderText("配对端口");
+        auto *connectPort=new QLineEdit("40000",this);connectPort->setPlaceholderText("连接端口");
+        auto *pairCode=new QLineEdit(this);pairCode->setEchoMode(QLineEdit::Password);pairCode->setPlaceholderText("六位无线调试配对码");
+        auto *pairButton=new QPushButton("ADB 无线配对并连接",this);
+        layout->addWidget(pairIp);layout->addWidget(pairPort);layout->addWidget(connectPort);layout->addWidget(pairCode);layout->addWidget(pairButton);
+        connect(pairButton,&QPushButton::clicked,this,[host,parsePort,pairIp,pairPort,connectPort,pairCode,out,serial]{
+            bool pOk=false,cOk=false;int pp=pairPort->text().toInt(&pOk),cp=connectPort->text().toInt(&cOk);
+            if(!pOk||!cOk||pp<1||pp>65535||cp<1||cp>65535){out->setPlainText("配对端口或连接端口无效。");return;}
+            QString err;const QString result=AdbClient::pairAndConnect(host->text().trimmed(),parsePort(),pairIp->text().trimmed(),quint16(pp),quint16(cp),pairCode->text().trimmed(),&err);
+            out->setPlainText(err.isEmpty()?result:err);
+            if(err.isEmpty()){const auto devices=AdbClient::devices(host->text().trimmed(),parsePort(),&err);serial->clear();serial->addItems(devices);if(!err.isEmpty())out->append(err);}
+        });
+        auto *notice=new QLabel("无线配对通过已连接的电脑 ADB Server 执行 host:pair，再执行 host:connect。配对端口与连接端口不同；目标设备需打开开发者选项中的无线调试配对码界面。ADB Server 仅应在可信局域网开放。",this);
         notice->setWordWrap(true); notice->setStyleSheet("color:#e4bd75;font-size:12px;"); layout->addWidget(notice);
         auto parsePort=[port](){bool ok=false;int p=port->text().toInt(&ok);return quint16(ok&&p>0&&p<=65535?p:5037);};
         connect(refresh,&QPushButton::clicked,this,[host,parsePort,serial,out]{

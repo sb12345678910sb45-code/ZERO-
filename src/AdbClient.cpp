@@ -12,9 +12,9 @@ bool writeRequest(QTcpSocket &s, const QString &request, QString *error) {
     }
     return true;
 }
-bool readExact(QTcpSocket &s, QByteArray &out, qsizetype count, QString *error) {
+bool readExact(QTcpSocket &s, QByteArray &out, qsizetype count, QString *error, int timeout = 5000) {
     while (out.size() < count) {
-        if (!s.waitForReadyRead(5000)) {
+        if (!s.waitForReadyRead(timeout)) {
             if (error) *error = s.errorString().isEmpty() ? QStringLiteral("ADB 服务响应超时") : s.errorString();
             return false;
         }
@@ -30,15 +30,15 @@ bool connectServer(QTcpSocket &s, const QString &host, quint16 port, QString *er
     }
     return true;
 }
-bool status(QTcpSocket &s, QString *error) {
+bool status(QTcpSocket &s, QString *error, int timeout = 5000) {
     QByteArray code;
-    if (!readExact(s, code, 4, error)) return false;
+    if (!readExact(s, code, 4, error, timeout)) return false;
     if (code == "OKAY") return true;
     if (code == "FAIL") {
         QByteArray len;
-        if (readExact(s, len, 4, error)) {
+        if (readExact(s, len, 4, error, timeout)) {
             bool ok = false; const int n = len.toInt(&ok, 16);
-            QByteArray msg; if (ok && n >= 0 && n < 65536) readExact(s, msg, n, error);
+            QByteArray msg; if (ok && n >= 0 && n < 65536) readExact(s, msg, n, error, timeout);
             if (error) *error = QStringLiteral("ADB 返回错误：") + QString::fromUtf8(msg);
         }
         return false;
@@ -60,6 +60,45 @@ QStringList AdbClient::devices(const QString &host, quint16 port, QString *error
     for (const QString &line : QString::fromUtf8(data).split('\n', Qt::SkipEmptyParts)) {
         const QString serial = line.section('\t', 0, 0).trimmed();
         if (!serial.isEmpty()) result << serial;
+    }
+    return result;
+}
+QString AdbClient::pairAndConnect(const QString &adbHost, quint16 adbPort,
+                                      const QString &deviceHost, quint16 pairingPort,
+                                      quint16 connectPort, const QString &pairingCode,
+                                      QString *error) {
+    static const QRegularExpression hostPattern("^[A-Za-z0-9.-]+$");
+    if (!hostPattern.match(deviceHost).hasMatch() || pairingPort == 0 || connectPort == 0 ||
+        !QRegularExpression("^[0-9]{6}$").match(pairingCode).hasMatch()) {
+        if (error) *error = "设备地址、端口或六位配对码格式无效";
+        return {};
+    }
+    QString result;
+    {
+        QTcpSocket s;
+        const QString request = "host:pair:" + pairingCode + ":" + deviceHost + ":" + QString::number(pairingPort);
+        if (!connectServer(s, adbHost, adbPort, error) ||
+            !writeRequest(s, request, error) || !status(s, error, 30000)) return {};
+        QByteArray len;
+        if (!readExact(s, len, 4, error, 30000)) return {};
+        bool ok = false; const int n = len.toInt(&ok, 16);
+        if (!ok || n < 0 || n > 65536) { if (error) *error = "ADB 配对响应长度无效"; return {}; }
+        QByteArray payload;
+        if (!readExact(s, payload, n, error, 30000)) return {};
+        result = QString::fromUtf8(payload);
+    }
+    {
+        QTcpSocket s;
+        if (!connectServer(s, adbHost, adbPort, error) ||
+            !writeRequest(s, "host:connect:" + deviceHost + ":" + QString::number(connectPort), error) ||
+            !status(s, error, 15000)) return {};
+        QByteArray len;
+        if (!readExact(s, len, 4, error, 15000)) return {};
+        bool ok = false; const int n = len.toInt(&ok, 16);
+        if (!ok || n < 0 || n > 65536) { if (error) *error = "ADB connect 响应长度无效"; return {}; }
+        QByteArray payload;
+        if (!readExact(s, payload, n, error, 15000)) return {};
+        result += "\n" + QString::fromUtf8(payload);
     }
     return result;
 }
