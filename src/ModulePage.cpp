@@ -109,13 +109,13 @@ ModulePage::ModulePage(const QString &title, const QString &description,
 
     if (title.contains(QStringLiteral("Android")) || title.contains(QStringLiteral("ADB"))) {
         auto *device = new QPushButton(QStringLiteral("读取设备信息 / 存储 / 网络"), this);
-        auto *export = new QPushButton(QStringLiteral("导出设备诊断报告"), this);
+        auto *exportButton = new QPushButton(QStringLiteral("导出设备诊断报告"), this);
         device->setMinimumHeight(48);
-        export->setMinimumHeight(48);
+        exportButton->setMinimumHeight(48);
         connect(device, &QPushButton::clicked, this, [this] {
             showReport(this, QStringLiteral("设备诊断"), deviceReport());
         });
-        connect(export, &QPushButton::clicked, this, [this] {
+        connect(exportButton, &QPushButton::clicked, this, [this] {
             const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("保存诊断报告"), QStringLiteral("ZERO-device-report.txt"), QStringLiteral("文本文件 (*.txt)"));
             if (path.isEmpty()) return;
             QFile file(path);
@@ -127,7 +127,7 @@ ModulePage::ModulePage(const QString &title, const QString &description,
             QMessageBox::information(this, QStringLiteral("导出完成"), QStringLiteral("诊断报告已保存。"));
         });
         layout->addWidget(device);
-        layout->addWidget(export);
+        layout->addWidget(exportButton);
         auto *notice = new QLabel(QStringLiteral("注意：当前尚未包含 ADB 客户端协议。这些按钮读取应用可访问的本机系统信息，不会伪称已连接 ADB。"), this);
         notice->setWordWrap(true);
         notice->setStyleSheet("color:#e4bd75;font-size:12px;");
