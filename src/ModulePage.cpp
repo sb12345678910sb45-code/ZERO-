@@ -156,7 +156,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         connect(generate,&QPushButton::clicked,this,[folder,this]{
             QDir dir(folder->text());if(folder->text().isEmpty()||!dir.exists()){QMessageBox::warning(this,"目录无效","请先选择已存在的项目目录。");return;}
             const QString cm=QStringList{"cmake_minimum_required(VERSION 3.21)","project(MyWindowsApp LANGUAGES CXX)","set(CMAKE_CXX_STANDARD 20)","set(CMAKE_CXX_STANDARD_REQUIRED ON)","add_executable(MyWindowsApp main.cpp)"}.join(QChar(10))+QChar(10);
-            const QString src=QStringList{"#include <iostream>","int main(){ std::cout << \\"ZERO C++20 project\\n\\"; return 0; }"}.join(QChar(10))+QChar(10);
+            const QString src=QStringList{"#include <iostream>", QString("int main(){ std::cout << ")+QChar(34)+"ZERO C++20 project"+QChar(92)+"n"+QChar(34)+"; return 0; }"}.join(QChar(10))+QChar(10);
             auto write=[&](const QString&file,const QString&data){QSaveFile f(dir.filePath(file));return f.open(QIODevice::WriteOnly)&&f.write(data.toUtf8())>=0&&f.commit();};
             if(write("CMakeLists.txt",cm)&&write("main.cpp",src)&&write("README.txt",QStringList{"Build: cmake -S . -B build && cmake --build build"}.join(QChar(10))+QChar(10)))QMessageBox::information(this,"完成","CMakeLists.txt、main.cpp 和 README.txt 已生成。请在 Windows 上使用 Visual Studio / CMake 构建。");
             else QMessageBox::warning(this,"失败","项目文件写入失败。");
