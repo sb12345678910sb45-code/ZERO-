@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 #include <QVector>
 #include <QStringList>
+#include <QTemporaryFile>
 namespace {
 quint16 r16(const QByteArray&b,qsizetype p){return p>=0&&p+2<=b.size()?quint16(quint8(b[p])|(quint16(quint8(b[p+1]))<<8)):0;}
 quint32 r32(const QByteArray&b,qsizetype p){return quint32(r16(b,p))|(quint32(r16(b,p+2))<<16);}
@@ -44,5 +45,18 @@ QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
  }
  if(!totalRules)return "没有识别到规则。";return QString("ZERO 规则扫描\n样本：%1\n规则数：%2\n命中：%3\n\n%4\n\n支持子集：ASCII 字符串、nocase、any/all of them、简单 $a and/or $b。不是完整官方 YARA，不支持模块、正则、hex 通配符和复杂表达式。").arg(QFileInfo(samplePath).fileName()).arg(totalRules).arg(matched).arg(out.join("\n"));
 }
-bool selfTest(QString*error){QByteArray b("MZ");b.resize(512);b[0]='M';b[1]='Z';auto p16=[&](int p,int v){b[p]=char(v);b[p+1]=char(v>>8);};auto p32=[&](int p,quint32 v){p16(p,int(v));p16(p+2,int(v>>16));};p32(0x3c,0x80);b.replace(0x80,4,QByteArray("PE\0\0",4));p16(0x84,0x8664);p16(0x86,1);p16(0x94,0xf0);p16(0x98,0x20b);p32(0x98+56,0x2000);p32(0x98+60,0x200);if(b.mid(0x80,4)!=QByteArray("PE\0\0",4)||r16(b,0x84)!=0x8664){if(error)*error="PE self-test failed";return false;}QRegularExpression r(R"(rule\s+Test\s*\{)");if(!r.match("rule Test {").hasMatch()){if(error)*error="YARA parser self-test failed";return false;}return true;}
+bool selfTest(QString*error){
+ QByteArray b("MZ");b.resize(512);b[0]='M';b[1]='Z';
+ auto p16=[&](int p,int v){b[p]=char(v);b[p+1]=char(v>>8);};
+ auto p32=[&](int p,quint32 v){p16(p,int(v));p16(p+2,int(v>>16));};
+ p32(0x3c,0x80);b.replace(0x80,4,QByteArray("PE\\0\\0",4));p16(0x84,0x8664);p16(0x86,1);p16(0x94,0xf0);p16(0x98,0x20b);p32(0x98+56,0x2000);p32(0x98+60,0x200);
+ QTemporaryFile sample; if(!sample.open()||sample.write(b)!=b.size()||!sample.flush()){if(error)*error="无法创建 PE 测试样本";return false;}
+ const QString report=analyzePe(sample.fileName());
+ if(!report.contains("x86-64")||!report.contains("SHA-256")){if(error)*error="PE 静态解析自检失败："+report;return false;}
+ QTemporaryFile rules;if(!rules.open()){if(error)*error="无法创建规则测试文件";return false;}
+ const QByteArray rule("rule TestRule { strings: $a = \"MZ\" condition: $a }");
+ if(rules.write(rule)!=rule.size()||!rules.flush()){if(error)*error="无法写入规则测试文件";return false;}
+ const QString scan=scanYaraSubset(sample.fileName(),rules.fileName());
+ if(!scan.contains("TestRule: MATCH")){if(error)*error="规则扫描自检失败："+scan;return false;}
+ return true;
 }
