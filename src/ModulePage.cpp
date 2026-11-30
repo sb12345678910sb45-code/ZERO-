@@ -22,6 +22,18 @@
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QSettings>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QUrl>
+#include <QTextBrowser>
+#include <QPlainTextEdit>
+#include <QDoubleSpinBox>
+#include <QDir>
+#include <QSaveFile>
 
 namespace {
 void showReport(QWidget *parent, const QString &title, const QString &body) {
@@ -85,6 +97,80 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         connect(pickRules,&QPushButton::clicked,this,[rules,this]{auto p=QFileDialog::getOpenFileName(this,"选择规则",QString(),"YARA (*.yar *.yara);;All files (*)");if(!p.isEmpty())rules->setText(p);});
         connect(run,&QPushButton::clicked,this,[sample,rules,out]{if(sample->text().isEmpty()||rules->text().isEmpty()){out->setPlainText("请先选择样本和规则文件。");return;}out->setPlainText(StaticAnalyzer::scanYaraSubset(sample->text(),rules->text()));});
         auto *tip=new QLabel("支持 PE COFF/Optional Header、节表、导入 DLL 和 ASCII 字符串。规则扫描仅支持标注的 YARA 语法子集，不是完整官方 YARA 引擎；不会执行样本。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("AI 编程")) {
+        auto *endpoint=new QLineEdit("https://api.openai.com/v1/chat/completions",this);
+        auto *model=new QLineEdit("gpt-4o-mini",this);
+        auto *key=new QLineEdit(this);key->setEchoMode(QLineEdit::Password);key->setPlaceholderText("API Key（仅保存在本次运行内存，不写入配置）");
+        auto *mode=new QComboBox(this);mode->addItems({"日常模式","ADB 模式","代码模式","网页构建模式","软件构建模式"});
+        auto *prompt=new QTextEdit(this);prompt->setPlaceholderText("输入问题、代码或构建需求...");
+        auto *send=new QPushButton("发送 AI 请求",this);auto *answer=new QTextEdit(this);answer->setReadOnly(true);
+        layout->addWidget(new QLabel("OpenAI-compatible API 地址",this));layout->addWidget(endpoint);
+        layout->addWidget(new QLabel("模型名称",this));layout->addWidget(model);layout->addWidget(new QLabel("API Key",this));layout->addWidget(key);
+        layout->addWidget(mode);layout->addWidget(prompt);layout->addWidget(send);layout->addWidget(answer,1);
+        auto *manager=new QNetworkAccessManager(this);
+        connect(send,&QPushButton::clicked,this,[endpoint,model,key,mode,prompt,answer,manager,send]{
+            if(key->text().trimmed().isEmpty()||prompt->toPlainText().trimmed().isEmpty()){answer->setPlainText("请填写 API Key 和问题。");return;}
+            QUrl url(endpoint->text().trimmed());if(!url.isValid()||url.scheme().isEmpty()){answer->setPlainText("API 地址无效。");return;}
+            QString role="You are a helpful assistant.";
+            if(mode->currentText()=="ADB 模式")role="You are an Android ADB troubleshooting assistant. Prefer safe, read-only commands.";
+            else if(mode->currentText()=="代码模式")role="You are a senior software engineer. Explain and produce correct code.";
+            else if(mode->currentText()=="网页构建模式")role="You are a frontend engineer. Produce complete HTML, CSS and JavaScript.";
+            else if(mode->currentText()=="软件构建模式")role="You are a software architect. Provide buildable project files and verification steps.";
+            QJsonArray messages;messages.append(QJsonObject{{"role","system"},{"content",role}});messages.append(QJsonObject{{"role","user"},{"content",prompt->toPlainText()}});
+            QJsonObject payload{{"model",model->text().trimmed()},{"messages",messages}};
+            QNetworkRequest req(url);req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");req.setRawHeader("Authorization",("Bearer "+key->text().trimmed()).toUtf8());
+            send->setEnabled(false);answer->setPlainText("请求发送中…");
+            QNetworkReply *reply=manager->post(req,QJsonDocument(payload).toJson(QJsonDocument::Compact));
+            connect(reply,&QNetworkReply::finished,this,[reply,answer,send]{
+                const QByteArray raw=reply->readAll();const auto doc=QJsonDocument::fromJson(raw);QString result;
+                if(reply->error()!=QNetworkReply::NoError)result="网络/API 错误："+reply->errorString()+"\n"+QString::fromUtf8(raw.left(3000));
+                else if(doc.isObject()){const auto choices=doc.object().value("choices").toArray();if(!choices.isEmpty())result=choices.first().toObject().value("message").toObject().value("content").toString();else result="API 返回格式不包含 choices：\n"+QString::fromUtf8(raw.left(3000));}
+                else result="API 返回了无效 JSON。";
+                answer->setPlainText(result);send->setEnabled(true);reply->deleteLater();
+            });
+        });
+        auto *tip=new QLabel("使用你自己的兼容 API 服务。API Key 不持久化；请求会发送到你填写的服务端。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("网页开发")) {
+        auto *editor=new QPlainTextEdit(this);editor->setPlaceholderText("<!doctype html>...");
+        editor->setPlainText("<!doctype html>\\n<html lang=\\"zh-CN\\">\\n<head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"><title>ZERO 页面</title></head>\\n<body><h1>ZERO 网页工作区</h1><p>开始编辑 HTML。</p></body>\\n</html>");
+        auto *preview=new QTextBrowser(this);preview->setOpenExternalLinks(false);
+        auto *open=new QPushButton("打开 HTML",this);auto *save=new QPushButton("保存 HTML",this);auto *render=new QPushButton("刷新预览",this);
+        auto *buttons=new QHBoxLayout;buttons->addWidget(open);buttons->addWidget(save);buttons->addWidget(render);layout->addLayout(buttons);
+        layout->addWidget(editor,2);layout->addWidget(preview,2);
+        connect(open,&QPushButton::clicked,this,[editor,this]{QString p=QFileDialog::getOpenFileName(this,"打开网页",QString(),"HTML (*.html *.htm)");if(p.isEmpty())return;QFile f(p);if(f.open(QIODevice::ReadOnly))editor->setPlainText(QString::fromUtf8(f.readAll()));});
+        connect(save,&QPushButton::clicked,this,[editor,this]{QString p=QFileDialog::getSaveFileName(this,"保存网页","index.html","HTML (*.html)");if(p.isEmpty())return;QSaveFile f(p);if(f.open(QIODevice::WriteOnly)){f.write(editor->toPlainText().toUtf8());if(!f.commit())QMessageBox::warning(this,"保存失败",f.errorString());}});
+        connect(render,&QPushButton::clicked,this,[editor,preview]{preview->setHtml(editor->toPlainText());});
+        auto *tip=new QLabel("预览使用 Qt QTextBrowser；支持 HTML/CSS 基础预览，不执行网页 JavaScript。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("Mod 管理")) {
+        auto *name=new QLineEdit("MyMod",this);auto *version=new QLineEdit("1.0.0",this);auto *author=new QLineEdit(this);auto *desc=new QLineEdit(this);
+        auto *json=new QTextEdit(this);json->setPlainText("{\\n  \\"id\\": \\"mymod\\",\\n  \\"version\\": \\"1.0.0\\"\\n}");
+        auto *make=new QPushButton("生成并验证 Mod JSON",this);auto *save=new QPushButton("保存 manifest.json",this);
+        layout->addWidget(new QLabel("Mod 名称",this));layout->addWidget(name);layout->addWidget(new QLabel("版本",this));layout->addWidget(version);layout->addWidget(new QLabel("作者",this));layout->addWidget(author);layout->addWidget(new QLabel("说明",this));layout->addWidget(desc);layout->addWidget(make);layout->addWidget(json,1);layout->addWidget(save);
+        connect(make,&QPushButton::clicked,this,[name,version,author,desc,json]{QJsonObject o{{"id",name->text().trimmed().toLower().replace(" ","-")},{"name",name->text()},{"version",version->text()},{"author",author->text()},{"description",desc->text()}};json->setPlainText(QJsonDocument(o).toJson(QJsonDocument::Indented));});
+        connect(save,&QPushButton::clicked,this,[json,this]{auto d=QJsonDocument::fromJson(json->toPlainText().toUtf8());if(!d.isObject()){QMessageBox::warning(this,"JSON 无效","manifest 必须是 JSON object。");return;}QString p=QFileDialog::getSaveFileName(this,"保存 Mod manifest","manifest.json","JSON (*.json)");if(p.isEmpty())return;QSaveFile f(p);if(f.open(QIODevice::WriteOnly)&&f.write(d.toJson(QJsonDocument::Indented))>=0&&f.commit())QMessageBox::information(this,"完成","manifest.json 已保存。");else QMessageBox::warning(this,"失败","无法保存 manifest。");});
+        auto *tip=new QLabel("当前实现 Mod 元数据生成与 JSON 校验；不会向第三方游戏进程注入或绕过反作弊。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("Windows C++")) {
+        auto *folder=new QLineEdit(this);folder->setPlaceholderText("项目输出目录");auto *pick=new QPushButton("选择目录",this);auto *generate=new QPushButton("生成 C++20 / CMake 项目",this);
+        layout->addWidget(folder);layout->addWidget(pick);layout->addWidget(generate);
+        connect(pick,&QPushButton::clicked,this,[folder,this]{QString p=QFileDialog::getExistingDirectory(this,"选择项目目录");if(!p.isEmpty())folder->setText(p);});
+        connect(generate,&QPushButton::clicked,this,[folder,this]{
+            QDir dir(folder->text());if(folder->text().isEmpty()||!dir.exists()){QMessageBox::warning(this,"目录无效","请先选择已存在的项目目录。");return;}
+            const QString cm="cmake_minimum_required(VERSION 3.21)\\nproject(MyWindowsApp LANGUAGES CXX)\\nset(CMAKE_CXX_STANDARD 20)\\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\\nadd_executable(MyWindowsApp main.cpp)\\n";
+            const QString src="#include <iostream>\\nint main(){ std::cout << \\"ZERO C++20 project\\\\n\\"; return 0; }\\n";
+            auto write=[&](const QString&file,const QString&data){QSaveFile f(dir.filePath(file));return f.open(QIODevice::WriteOnly)&&f.write(data.toUtf8())>=0&&f.commit();};
+            if(write("CMakeLists.txt",cm)&&write("main.cpp",src)&&write("README.txt","Build: cmake -S . -B build && cmake --build build\\n"))QMessageBox::information(this,"完成","CMakeLists.txt、main.cpp 和 README.txt 已生成。请在 Windows 上使用 Visual Studio / CMake 构建。");
+            else QMessageBox::warning(this,"失败","项目文件写入失败。");
+        });
+        auto *tip=new QLabel("ZERO 可生成真实 C++20/CMake 源文件；本 Android 进程不能直接运行 Windows EXE。请在 Windows 环境构建和运行。",this);tip->setWordWrap(true);layout->addWidget(tip);
+    } else if(title.contains("游戏辅助")) {
+        auto *srcDpi=new QDoubleSpinBox(this);srcDpi->setRange(1,100000);srcDpi->setValue(800);
+        auto *srcSens=new QDoubleSpinBox(this);srcSens->setRange(0.001,10000);srcSens->setDecimals(4);srcSens->setValue(1.0);
+        auto *dstDpi=new QDoubleSpinBox(this);dstDpi->setRange(1,100000);dstDpi->setValue(1600);
+        auto *result=new QLabel("目标灵敏度：0.5000",this);
+        auto *calc=new QPushButton("换算 eDPI 灵敏度",this);
+        layout->addWidget(new QLabel("原 DPI",this));layout->addWidget(srcDpi);layout->addWidget(new QLabel("原灵敏度",this));layout->addWidget(srcSens);layout->addWidget(new QLabel("目标 DPI",this));layout->addWidget(dstDpi);layout->addWidget(calc);layout->addWidget(result);
+        connect(calc,&QPushButton::clicked,this,[srcDpi,srcSens,dstDpi,result]{double v=srcSens->value()*srcDpi->value()/dstDpi->value();result->setText(QString("目标灵敏度：%1（保持相同 eDPI）").arg(v,0,'f',4));});
+        auto *tip=new QLabel("提供离线灵敏度换算，不读取或修改游戏进程，不包含作弊注入功能。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("设置")) {
         auto *info=new QLabel("ZERO 2.0.0\nAndroid ARM64\nADB 通过局域网连接外部 ADB Server。",this);layout->addWidget(info);
     } else {
