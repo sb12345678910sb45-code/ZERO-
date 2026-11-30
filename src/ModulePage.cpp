@@ -34,6 +34,8 @@
 #include <QDoubleSpinBox>
 #include <QDir>
 #include <QSaveFile>
+#include <QProcess>
+#include <QStandardPaths>
 #ifdef Q_OS_ANDROID
 #include <QJniObject>
 #include <QCoreApplication>
@@ -232,8 +234,46 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
             if(write("CMakeLists.txt",cm)&&write("main.cpp",src)&&write("README.txt",QStringList{"Build: cmake -S . -B build && cmake --build build"}.join(QChar(10))+QChar(10)))QMessageBox::information(this,"完成","CMakeLists.txt、main.cpp 和 README.txt 已生成。请在 Windows 上使用 Visual Studio / CMake 构建。");
             else QMessageBox::warning(this,"失败","项目文件写入失败。");
         });
-        auto *tip=new QLabel("ZERO 可生成真实 C++20/CMake 源文件；本 Android 进程不能直接运行 Windows EXE。请在 Windows 环境构建和运行。",this);tip->setWordWrap(true);layout->addWidget(tip);
+        auto *cmakeExe=new QLineEdit(QStandardPaths::findExecutable("cmake"),this);cmakeExe->setPlaceholderText("cmake.exe 完整路径或 PATH 中的 cmake");
+        auto *configure=new QPushButton("配置 CMake 工程",this);auto *buildButton=new QPushButton("编译 Release",this);auto *runButton=new QPushButton("运行生成的 EXE",this);
+        auto *buildLog=new QTextEdit(this);buildLog->setReadOnly(true);buildLog->setMaximumHeight(180);
+        layout->addWidget(new QLabel("Windows 本机 CMake",this));layout->addWidget(cmakeExe);layout->addWidget(configure);layout->addWidget(buildButton);layout->addWidget(runButton);layout->addWidget(buildLog);
+        auto startProcess=[this,folder,cmakeExe,buildLog](const QString &program,const QStringList &args,const QString &workDir){
+            if(program.isEmpty()){buildLog->append("未找到可执行文件，请填写完整路径。");return;}
+            auto *proc=new QProcess(this);proc->setWorkingDirectory(workDir);
+            connect(proc,&QProcess::readyReadStandardOutput,buildLog,[proc,buildLog]{buildLog->append(QString::fromLocal8Bit(proc->readAllStandardOutput()));});
+            connect(proc,&QProcess::readyReadStandardError,buildLog,[proc,buildLog]{buildLog->append(QString::fromLocal8Bit(proc->readAllStandardError()));});
+            connect(proc,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),buildLog,[proc,buildLog](int code,QProcess::ExitStatus){buildLog->append(QString("进程结束，退出码：%1").arg(code));proc->deleteLater();});
+            proc->start(program,args);if(!proc->waitForStarted(3000))buildLog->append("启动失败："+proc->errorString());
+        };
+        connect(configure,&QPushButton::clicked,this,[folder,cmakeExe,buildLog,startProcess]{
+            if(folder->text().isEmpty()){buildLog->append("请先选择工程目录。");return;}
+            const QString dir=QDir(folder->text()).absolutePath();buildLog->append("配置 CMake...");
+            startProcess(cmakeExe->text().trimmed(),{"-S",dir,"-B",QDir(dir).filePath("build")},dir);
+        });
+        connect(buildButton,&QPushButton::clicked,this,[folder,cmakeExe,buildLog,startProcess]{
+            if(folder->text().isEmpty()){buildLog->append("请先选择工程目录。");return;}
+            const QString dir=QDir(folder->text()).absolutePath();buildLog->append("编译 Release...");
+            startProcess(cmakeExe->text().trimmed(),{"--build",QDir(dir).filePath("build"),"--config","Release","--parallel"},dir);
+        });
+        connect(runButton,&QPushButton::clicked,this,[folder,buildLog,startProcess]{
+            if(folder->text().isEmpty())return;const QString dir=QDir(folder->text()).absolutePath();
+            QString exe=QDir(dir).filePath("build/Release/MyWindowsApp.exe");if(!QFile::exists(exe))exe=QDir(dir).filePath("build/MyWindowsApp.exe");
+            if(!QFile::exists(exe)){buildLog->append("未找到 EXE，请先成功编译。");return;}
+            startProcess(exe,{},QFileInfo(exe).absolutePath());
+        });
+        auto *tip=new QLabel("Windows 运行包可调用本机已安装的 CMake/编译器配置工程、编译并运行生成的 EXE。Android 版只能生成项目文件，不能在手机上执行 Windows 程序。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("游戏辅助")) {
+        auto *overlay=new QPushButton("显示 / 关闭系统悬浮窗（需授权）",this);layout->addWidget(overlay);
+        connect(overlay,&QPushButton::clicked,this,[]{
+#ifdef Q_OS_ANDROID
+            QJniObject activity=QNativeInterface::QAndroidApplication::context();
+            QJniObject::callStaticMethod<void>("com/zero/toolbox/OverlayHelper","toggle","(Landroid/app/Activity;)V",activity.object<jobject>());
+#else
+            QMessageBox::information(nullptr,"ZERO Overlay","系统级悬浮窗功能仅在 Android 设备上使用。");
+#endif
+        });
+
         auto *srcDpi=new QDoubleSpinBox(this);srcDpi->setRange(1,100000);srcDpi->setValue(800);
         auto *srcSens=new QDoubleSpinBox(this);srcSens->setRange(0.001,10000);srcSens->setDecimals(4);srcSens->setValue(1.0);
         auto *dstDpi=new QDoubleSpinBox(this);dstDpi->setRange(1,100000);dstDpi->setValue(1600);
