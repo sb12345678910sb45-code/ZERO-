@@ -101,8 +101,8 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
 #endif
         });
         auto *pairIp=new QLineEdit(this);pairIp->setPlaceholderText("无线调试设备 IP，例如 192.168.1.35");
-        auto *pairPort=new QLineEdit("37099",this);pairPort->setPlaceholderText("配对端口");
-        auto *connectPort=new QLineEdit("40000",this);connectPort->setPlaceholderText("连接端口");
+        auto *pairPort=new QLineEdit(this);pairPort->setPlaceholderText("配对端口");
+        auto *connectPort=new QLineEdit(this);connectPort->setPlaceholderText("连接端口");
         auto *pairCode=new QLineEdit(this);pairCode->setEchoMode(QLineEdit::Password);pairCode->setPlaceholderText("六位无线调试配对码");
         auto *pairButton=new QPushButton("ADB 无线配对并连接",this);
         layout->addWidget(pairIp);layout->addWidget(pairPort);layout->addWidget(connectPort);layout->addWidget(pairCode);layout->addWidget(pairButton);

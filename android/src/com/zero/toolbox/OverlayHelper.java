@@ -28,7 +28,7 @@ public final class OverlayHelper {
   Context app=activity.getApplicationContext();
   manager=(WindowManager)app.getSystemService(Context.WINDOW_SERVICE);
   TextView panel=new TextView(app);
-  panel.setText("ZERO 浮窗\\n拖动移动 · 点击关闭");
+  panel.setText("ZERO 浮窗\n拖动移动 · 点击关闭");
   panel.setTextColor(Color.WHITE);
   panel.setTextSize(14);
   panel.setPadding(22,16,22,16);
