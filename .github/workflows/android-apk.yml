@@ -78,12 +78,12 @@ jobs:
           grep -q "sdkVersion:'28'" apk-badging.txt
           unzip -l ZERO-signed.apk | grep -q 'lib/arm64-v8a/libZERO'
           mkdir -p dist
-          cp ZERO-signed.apk dist/ZERO-1.0.1-android-arm64.apk
+          cp ZERO-signed.apk dist/ZERO-2.0.0-android-arm64.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZERO-1.0.1-android-arm64
-          path: dist/ZERO-1.0.1-android-arm64.apk
+          name: ZERO-2.0.0-android-arm64
+          path: dist/ZERO-2.0.0-android-arm64.apk
           if-no-files-found: error
           retention-days: 14
