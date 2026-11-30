@@ -42,49 +42,24 @@ QString deviceReport() {
     return out;
 }
 QString fileAnalysis(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("读取失败：") + f.errorString();
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    QByteArray head = f.read(4096);
-    hash.addData(head);
-    while (!f.atEnd()) {
-        const QByteArray chunk = f.read(1024 * 1024);
-        if (chunk.isEmpty() && f.error() != QFileDevice::NoError) return QStringLiteral("读取失败：") + f.errorString();
-        hash.addData(chunk);
-    }
-    const QFileInfo info(path);
-    QString out = QStringLiteral("文件：%1\\n大小：%2 bytes\\nSHA-256：%3\\n")
+    QFile f(path); if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("读取失败：")+f.errorString();
+    QCryptographicHash hash(QCryptographicHash::Sha256); QByteArray head;
+    while (!f.atEnd()) { QByteArray chunk=f.read(1024*1024); if(head.size()<4096)head+=chunk.left(4096-head.size()); hash.addData(chunk); }
+    const QFileInfo info(path); QString out=QStringLiteral("文件：%1\n大小：%2 bytes\nSHA-256：%3\n")
         .arg(info.fileName()).arg(info.size()).arg(QString::fromLatin1(hash.result().toHex()));
     if (head.startsWith("MZ") && head.size() >= 64) {
-        auto u16 = [](const QByteArray &b, int p) -> quint16 {
-            return quint16(quint8(b[p])) | (quint16(quint8(b[p + 1])) << 8);
-        };
-        auto u32 = [&](const QByteArray &b, int p) -> quint32 {
-            return quint32(u16(b, p)) | (quint32(u16(b, p + 2)) << 16);
-        };
-        const quint32 peOffset = u32(head, 0x3c);
-        out += QStringLiteral("\\nPE 静态头检查：");
-        if (peOffset <= quint32(info.size()) && quint64(peOffset) + 24 <= quint64(info.size()) &&
-            f.seek(peOffset)) {
-            const QByteArray pe = f.read(24);
-            if (pe.size() == 24 && pe.left(4) == QByteArray("PE\\0\\0", 4)) {
-                const quint16 machine = u16(pe, 4), sections = u16(pe, 6), optionalSize = u16(pe, 20);
-                out += QStringLiteral("\\n签名有效\\nMachine: 0x%1\\n节数量：%2\\nOptionalHeader 大小：%3\\n")
-                    .arg(machine, 4, 16, QChar('0')).arg(sections).arg(optionalSize);
-                out += (machine == 0x8664 ? "架构：x86-64\\n" :
-                        machine == 0x14c ? "架构：x86\\n" : "架构：其他/未知\\n");
-                if (optionalSize >= 2 && f.seek(quint64(peOffset) + 24)) {
-                    const QByteArray magic = f.read(2);
-                    if (magic.size() == 2) {
-                        const quint16 kind = u16(magic, 0);
-                        out += kind == 0x20b ? "Optional Header：PE32+\\n" :
-                               kind == 0x10b ? "Optional Header：PE32\\n" : "Optional Header：未知格式\\n";
-                    }
-                }
-            } else out += QStringLiteral("\\nPE 签名无效。\\n");
-        } else out += QStringLiteral("\\nPE 头偏移超出文件范围。\\n");
-    } else out += QStringLiteral("\\n不是标准 MZ/PE 文件。\\n");
-    out += QStringLiteral("\\n说明：静态头字段检查，不执行文件，不代表恶意软件判定。");
+        auto u16=[&](int p){return quint16(quint8(head[p]) | (quint16(quint8(head[p+1]))<<8));};
+        auto u32=[&](int p){return quint32(u16(p)) | (quint32(u16(p+2))<<16);};
+        const quint32 pe=u32(0x3c);
+        out += QStringLiteral("\nPE 静态头检查：");
+        if (pe+24 <= quint32(head.size()) && head.mid(pe,4)=="PE\\0\\0") {
+            const quint16 machine=u16(pe+4), sections=u16(pe+6), opt=u16(pe+20);
+            out += QStringLiteral("\n签名有效\nMachine: 0x%1\n节数量：%2\nOptionalHeader 大小：%3\n")
+                .arg(machine,4,16,QChar('0')).arg(sections).arg(opt);
+            out += (machine==0x8664 ? "架构：x86-64\n" : machine==0x14c ? "架构：x86\n" : "架构：其他/未知\n");
+        } else out += QStringLiteral("\nDOS MZ 头存在，但 PE 签名无效或超出当前读取范围。\n");
+    } else out += QStringLiteral("\n不是标准 MZ/PE 文件。\n");
+    out += QStringLiteral("\n说明：静态元数据检查，不执行文件，不代表恶意软件判定。");
     return out;
 }
 void scanFile(QWidget *parent) {

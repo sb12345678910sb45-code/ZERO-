@@ -22,10 +22,24 @@ jobs:
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel
-      - name: Upload executable
+      - name: Bundle Qt runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          windeployqt --release --compiler-runtime --dir dist build/Release/ZERO.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke launch
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -FilePath (Resolve-Path "dist/ZERO.exe") -PassThru
+          Start-Sleep -Seconds 4
+          if ($p.HasExited) { throw "ZERO.exe exited during smoke launch" }
+          Stop-Process -Id $p.Id -Force
+      - name: Upload Windows application
         uses: actions/upload-artifact@v4
         with:
           name: ZERO-Windows-x64
-          path: build/Release/ZERO.exe
+          path: dist/**
           if-no-files-found: error
           retention-days: 14
