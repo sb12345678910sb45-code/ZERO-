@@ -146,7 +146,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
             QNetworkRequest req(url);req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");req.setRawHeader("Authorization",("Bearer "+key->text().trimmed()).toUtf8());
             send->setEnabled(false);answer->setPlainText("请求发送中…");
             QNetworkReply *reply=manager->post(req,QJsonDocument(payload).toJson(QJsonDocument::Compact));
-            connect(reply,&QNetworkReply::finished,this,[reply,answer,send]{
+            connect(reply,&QNetworkReply::finished,answer,[reply,answer,send]{
                 const QByteArray raw=reply->readAll();const auto doc=QJsonDocument::fromJson(raw);QString result;
                 if(reply->error()!=QNetworkReply::NoError)result="网络/API 错误："+reply->errorString()+"\n"+QString::fromUtf8(raw.left(3000));
                 else if(doc.isObject()){const auto choices=doc.object().value("choices").toArray();if(!choices.isEmpty())result=choices.first().toObject().value("message").toObject().value("content").toString();else result="API 返回格式不包含 choices：\n"+QString::fromUtf8(raw.left(3000));}
@@ -157,7 +157,11 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         auto *tip=new QLabel("使用你自己的兼容 API 服务。API Key 不持久化；请求会发送到你填写的服务端。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("网页开发")) {
         auto *editor=new QPlainTextEdit(this);editor->setPlaceholderText("<!doctype html>...");
-        editor->setPlainText("<!doctype html>\\n<html lang=\"zh-CN\\">\\n<head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"><title>ZERO 页面</title></head>\\n<body><h1>ZERO 网页工作区</h1><p>开始编辑 HTML。</p></body>\\n</html>");
+        editor->setPlainText(R"HTML(<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZERO 页面</title></head>
+<body><h1>ZERO 网页工作区</h1><p>开始编辑 HTML。</p></body>
+</html>)HTML");
         auto *preview=new QTextBrowser(this);preview->setOpenExternalLinks(false);
         auto *open=new QPushButton("打开 HTML",this);auto *save=new QPushButton("保存 HTML",this);auto *render=new QPushButton("刷新预览",this);
         auto *buttons=new QHBoxLayout;buttons->addWidget(open);buttons->addWidget(save);buttons->addWidget(render);layout->addLayout(buttons);
@@ -168,11 +172,40 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         auto *tip=new QLabel("预览使用 Qt QTextBrowser；支持 HTML/CSS 基础预览，不执行网页 JavaScript。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("Mod 管理")) {
         auto *name=new QLineEdit("MyMod",this);auto *version=new QLineEdit("1.0.0",this);auto *author=new QLineEdit(this);auto *desc=new QLineEdit(this);
-        auto *json=new QTextEdit(this);json->setPlainText("{\\n  \\"id\\": \\"mymod\\",\\n  \\"version\\": \\"1.0.0\\"\\n}");
+        auto *json=new QTextEdit(this);json->setPlainText(R"JSON({
+  "id": "mymod",
+  "version": "1.0.0"
+})JSON");
         auto *make=new QPushButton("生成并验证 Mod JSON",this);auto *save=new QPushButton("保存 manifest.json",this);
         layout->addWidget(new QLabel("Mod 名称",this));layout->addWidget(name);layout->addWidget(new QLabel("版本",this));layout->addWidget(version);layout->addWidget(new QLabel("作者",this));layout->addWidget(author);layout->addWidget(new QLabel("说明",this));layout->addWidget(desc);layout->addWidget(make);layout->addWidget(json,1);layout->addWidget(save);
         connect(make,&QPushButton::clicked,this,[name,version,author,desc,json]{QJsonObject o{{"id",name->text().trimmed().toLower().replace(" ","-")},{"name",name->text()},{"version",version->text()},{"author",author->text()},{"description",desc->text()}};json->setPlainText(QJsonDocument(o).toJson(QJsonDocument::Indented));});
         connect(save,&QPushButton::clicked,this,[json,this]{auto d=QJsonDocument::fromJson(json->toPlainText().toUtf8());if(!d.isObject()){QMessageBox::warning(this,"JSON 无效","manifest 必须是 JSON object。");return;}QString p=QFileDialog::getSaveFileName(this,"保存 Mod manifest","manifest.json","JSON (*.json)");if(p.isEmpty())return;QSaveFile f(p);if(f.open(QIODevice::WriteOnly)&&f.write(d.toJson(QJsonDocument::Indented))>=0&&f.commit())QMessageBox::information(this,"完成","manifest.json 已保存。");else QMessageBox::warning(this,"失败","无法保存 manifest。");});
+        auto *installMod=new QPushButton("安装单个 Mod 文件（备份原文件）",this);
+        auto *removeMod=new QPushButton("卸载 Mod 文件（移动到备份）",this);
+        layout->addWidget(installMod);layout->addWidget(removeMod);
+        connect(installMod,&QPushButton::clicked,this,[this]{
+            const QString source=QFileDialog::getOpenFileName(this,"选择 Mod 文件");if(source.isEmpty())return;
+            const QString dir=QFileDialog::getExistingDirectory(this,"选择目标 Mod 目录");if(dir.isEmpty())return;
+            const QString target=QDir(dir).filePath(QFileInfo(source).fileName());
+            QString backup;
+            if(QFile::exists(target)){
+                if(QMessageBox::question(this,"替换文件","目标文件已存在。先备份再替换？")!=QMessageBox::Yes)return;
+                backup=target+".zero-backup-"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");
+                if(!QFile::copy(target,backup)){QMessageBox::warning(this,"失败","无法备份现有文件。");return;}
+                if(!QFile::remove(target)){QMessageBox::warning(this,"失败","备份完成但无法替换目标文件。备份："+backup);return;}
+            }
+            if(!QFile::copy(source,target)){
+                if(!backup.isEmpty()){QFile::copy(backup,target);}
+                QMessageBox::warning(this,"安装失败","复制失败；若原文件存在已尝试恢复备份。");return;
+            }
+            QMessageBox::information(this,"安装完成",backup.isEmpty()?"Mod 文件已复制到目标目录。":"Mod 已安装，原文件备份在："+backup);
+        });
+        connect(removeMod,&QPushButton::clicked,this,[this]{
+            const QString target=QFileDialog::getOpenFileName(this,"选择要卸载的 Mod 文件");if(target.isEmpty())return;
+            const QString backup=target+".zero-removed-"+QDateTime::currentDateTime().toString("yyyyMMddhhmmss");
+            if(QFile::rename(target,backup))QMessageBox::information(this,"卸载完成","文件已移入备份："+backup);
+            else QMessageBox::warning(this,"卸载失败","无法移动文件，可能没有写入权限。");
+        });
         auto *tip=new QLabel("当前实现 Mod 元数据生成与 JSON 校验；不会向第三方游戏进程注入或绕过反作弊。",this);tip->setWordWrap(true);layout->addWidget(tip);
     } else if(title.contains("Windows C++")) {
         auto *folder=new QLineEdit(this);folder->setPlaceholderText("项目输出目录");auto *pick=new QPushButton("选择目录",this);auto *generate=new QPushButton("生成 C++20 / CMake 项目",this);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import sys,xml.etree.ElementTree as ET
 p=sys.argv[1];ET.register_namespace("android","http://schemas.android.com/apk/res/android")
-A="{http://schemas.android.com/apk/res/android}";t=ET.parse(p);r=t.getroot()
+A="{http://schemas.android.com/apk/res/android}";parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True));t=ET.parse(p,parser=parser);r=t.getroot()
 perm="android.permission.REQUEST_INSTALL_PACKAGES"
 if not any(x.tag=="uses-permission" and x.get(A+"name")==perm for x in r):ET.SubElement(r,"uses-permission",{A+"name":perm})
 app=r.find("application")

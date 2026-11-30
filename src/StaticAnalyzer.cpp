@@ -60,3 +60,5 @@ bool selfTest(QString*error){
  if(!scan.contains("TestRule: MATCH")){if(error)*error="规则扫描自检失败："+scan;return false;}
  return true;
 }
+
+}
