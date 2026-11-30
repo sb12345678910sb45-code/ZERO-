@@ -1,0 +1,31 @@
+name: Build ZERO Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  build-windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6.9.3 MSVC 2022 x64
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZERO-Windows-x64
+          path: build/Release/ZERO.exe
+          if-no-files-found: error
+          retention-days: 14
