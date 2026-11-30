@@ -74,6 +74,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         auto *host=new QLineEdit(this); host->setPlaceholderText("运行 ADB Server 的电脑 IP，例如 192.168.1.20");
         auto *port=new QLineEdit("5037",this); port->setMaximumWidth(90); auto *serial=new QComboBox(this);
         auto *row=new QHBoxLayout; row->addWidget(host,1); row->addWidget(port); layout->addLayout(row);
+        auto parsePort=[port](){bool ok=false;int p=port->text().toInt(&ok);return quint16(ok&&p>0&&p<=65535?p:5037);};
         auto *refresh=new QPushButton("连接 ADB Server / 刷新设备",this); layout->addWidget(refresh);
         auto *cmd=new QLineEdit("getprop ro.product.model",this); cmd->setPlaceholderText("只读命令：getprop、id、df、dumpsys battery、logcat -d -t 300");
         auto *run=new QPushButton("执行只读 Shell 命令",this); auto *log=new QPushButton("读取最近 300 行 Logcat",this);
@@ -115,7 +116,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         });
         auto *notice=new QLabel("无线配对通过已连接的电脑 ADB Server 执行 host:pair，再执行 host:connect。配对端口与连接端口不同；目标设备需打开开发者选项中的无线调试配对码界面。ADB Server 仅应在可信局域网开放。",this);
         notice->setWordWrap(true); notice->setStyleSheet("color:#e4bd75;font-size:12px;"); layout->addWidget(notice);
-        auto parsePort=[port](){bool ok=false;int p=port->text().toInt(&ok);return quint16(ok&&p>0&&p<=65535?p:5037);};
+
         connect(refresh,&QPushButton::clicked,this,[host,parsePort,serial,out]{
             QString err; const auto list=AdbClient::devices(host->text().trimmed(),parsePort(),&err);
             serial->clear(); serial->addItems(list); out->setPlainText(err.isEmpty()?(list.isEmpty()?"未发现设备。请检查电脑 ADB Server 是否监听局域网地址。":"发现设备："+list.join("\n")):err);
