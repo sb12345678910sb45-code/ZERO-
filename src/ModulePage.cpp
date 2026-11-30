@@ -34,6 +34,10 @@
 #include <QDoubleSpinBox>
 #include <QDir>
 #include <QSaveFile>
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QCoreApplication>
+#endif
 
 namespace {
 void showReport(QWidget *parent, const QString &title, const QString &body) {
@@ -73,6 +77,27 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
         auto *run=new QPushButton("执行只读 Shell 命令",this); auto *log=new QPushButton("读取最近 300 行 Logcat",this);
         layout->addWidget(serial); layout->addWidget(cmd); layout->addWidget(run); layout->addWidget(log);
         auto *out=new QTextEdit(this); out->setReadOnly(true); out->setPlaceholderText("ADB 输出和错误信息"); layout->addWidget(out,1);
+        auto *installApk=new QPushButton("选择 APK：查看包名/权限并安装",this);
+        auto *packageName=new QLineEdit(this);packageName->setPlaceholderText("卸载包名，例如 com.example.app");
+        auto *uninstallApk=new QPushButton("请求系统确认卸载",this);
+        layout->addWidget(installApk);layout->addWidget(packageName);layout->addWidget(uninstallApk);
+        connect(installApk,&QPushButton::clicked,this,[]{
+#ifdef Q_OS_ANDROID
+            QJniObject activity=QNativeInterface::QAndroidApplication::context();
+            QJniObject::callStaticMethod<void>("com/zero/toolbox/ApkInstallerActivity","launchInstall","(Landroid/app/Activity;)V",activity.object<jobject>());
+#else
+            QMessageBox::information(nullptr,"APK 安装","此功能仅在 Android 上调用系统 PackageInstaller。");
+#endif
+        });
+        connect(uninstallApk,&QPushButton::clicked,this,[packageName]{
+#ifdef Q_OS_ANDROID
+            QJniObject activity=QNativeInterface::QAndroidApplication::context();
+            QJniObject pkg=QJniObject::fromString(packageName->text().trimmed());
+            QJniObject::callStaticMethod<void>("com/zero/toolbox/ApkInstallerActivity","launchUninstall","(Landroid/app/Activity;Ljava/lang/String;)V",activity.object<jobject>(),pkg.object<jstring>());
+#else
+            QMessageBox::information(nullptr,"APK 卸载","此功能仅在 Android 上调用系统卸载确认界面。");
+#endif
+        });
         auto *notice=new QLabel("连接方式：连接到同一网络中已启动且允许远程访问的电脑 ADB Server（TCP 5037）。请勿将 ADB Server 暴露到公网。此功能不是 Android 无线配对向导。",this);
         notice->setWordWrap(true); notice->setStyleSheet("color:#e4bd75;font-size:12px;"); layout->addWidget(notice);
         auto parsePort=[port](){bool ok=false;int p=port->text().toInt(&ok);return quint16(ok&&p>0&&p<=65535?p:5037);};

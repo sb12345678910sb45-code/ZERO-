@@ -42,6 +42,15 @@ jobs:
           arch: android_arm64_v8a
           install-deps: true
 
+      - name: Prepare Android package manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEMPLATE="$(find "${QT_ROOT_DIR}" -path '*/src/android/templates/AndroidManifest.xml' -print -quit)"
+          test -f "${TEMPLATE}"
+          cp "${TEMPLATE}" android/AndroidManifest.xml
+          python3 scripts/patch-android-manifest.py android/AndroidManifest.xml
+
       - name: Configure ZERO
         shell: bash
         run: |
