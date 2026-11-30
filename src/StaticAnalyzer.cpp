@@ -33,7 +33,7 @@ QString analyzePe(const QString&path){
  QVector<Sec> ss;o+="\n[Sections]\n";
  for(int i=0;i<n;++i){qsizetype p=st+i*40;Sec s{QString::fromLatin1(b.mid(p,8)).trimmed(),r32(b,p+12),r32(b,p+8),r32(b,p+20),r32(b,p+16),r32(b,p+36)};ss<<s;o+=QString("%1 RVA=0x%2 Raw=0x%3 Size=%4 Flags=0x%5\n").arg(s.n).arg(s.va,8,16,QChar('0')).arg(s.raw,8,16,QChar('0')).arg(s.rs).arg(s.flags,8,16,QChar('0'));if(s.rs&&quint64(s.raw)+s.rs>quint64(b.size()))o+="  [警告] 节原始范围越界\n";}
  quint32 dirs=r32(b,op+(x64?108:92));qsizetype dd=op+(x64?112:96);
- if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int k=0;while(p+20<=b.size()&&k++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
+ if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int importCount=0;while(p+20<=b.size()&&importCount++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
  o+="\n[ASCII strings]\n";QByteArray run;int count=0;for(unsigned char c:b){if(c>=32&&c<=126)run+=char(c);else{if(run.size()>=5&&count++<200)o+=QString::fromLatin1(run)+"\n";run.clear();}}
   qsizetype entryOffset=0;
   if(entry&&mapRva(entry,ss,hdr,b.size(),entryOffset)){
@@ -41,18 +41,18 @@ QString analyzePe(const QString&path){
    if(mach==0x8664)capMode=CS_MODE_64;
    else if(mach==0x14c)capMode=CS_MODE_32;
    else if(mach==0xaa64){capArch=CS_ARCH_ARM64;capMode=CS_MODE_LITTLE_ENDIAN;}
-   else if(mach==0x1c0||mach==0x1c4){capArch=CS_ARCH_ARM;capMode=CS_MODE_ARM|CS_MODE_LITTLE_ENDIAN;}
+   else if(mach==0x1c0||mach==0x1c4){capArch=CS_ARCH_ARM;capMode=static_cast<cs_mode>(CS_MODE_ARM|CS_MODE_LITTLE_ENDIAN);}
    else supported=false;
    if(supported){
     csh handle=0;
     if(cs_open(capArch,capMode,&handle)==CS_ERR_OK){
      cs_option(handle,CS_OPT_SKIPDATA,CS_OPT_ON);cs_insn *instructions=nullptr;
      const size_t byteCount=static_cast<size_t>(qMin<qsizetype>(512,b.size()-entryOffset));
-     const size_t count=cs_disasm(handle,reinterpret_cast<const uint8_t*>(b.constData()+entryOffset),byteCount,base+entry,64,&instructions);
+     const size_t instructionCount=cs_disasm(handle,reinterpret_cast<const uint8_t*>(b.constData()+entryOffset),byteCount,base+entry,64,&instructions);
      o+="\n[Entry-point disassembly]\n";
      if(!count)o+="无法解码入口点字节。\n";
      for(size_t i=0;i<count;++i)o+=QString("0x%1: %2 %3\n").arg(qulonglong(instructions[i].address),0,16).arg(QString::fromLatin1(instructions[i].mnemonic)).arg(QString::fromLatin1(instructions[i].op_str));
-     if(instructions)cs_free(instructions,count);
+     if(instructions)cs_free(instructions,instructionCount);
      cs_close(&handle);
     }else o+="\nCapstone 初始化失败。\n";
    }else o+="\n该 PE 架构暂不支持反汇编。\n";
