@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ZERO VERSION 1.0.0 LANGUAGES CXX)
+project(ZERO VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +9,7 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 # Qt 6.9.3 adds the supported CMake property for setting the Android launcher icon.
-find_package(Qt6 6.9.3 EXACT REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.9.3 EXACT REQUIRED COMPONENTS Widgets Network)
 
 qt_add_executable(ZERO
     src/main.cpp
@@ -18,7 +18,8 @@ qt_add_executable(ZERO
     src/ModulePage.h
     src/ModulePage.cpp
 )
-target_link_libraries(ZERO PRIVATE Qt6::Widgets)
+target_link_libraries(ZERO PRIVATE Qt6::Widgets Qt6::Network)
+
 target_compile_definitions(ZERO PRIVATE ZERO_VERSION="${PROJECT_VERSION}")
 
 if(ANDROID)
@@ -27,8 +28,8 @@ if(ANDROID)
         QT_ANDROID_APP_NAME "ZERO"
         QT_ANDROID_APP_ICON "@drawable/ic_launcher"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
-        QT_ANDROID_VERSION_CODE 2
-        QT_ANDROID_VERSION_NAME "1.0.1"
+        QT_ANDROID_VERSION_CODE 3
+        QT_ANDROID_VERSION_NAME "2.0.0"
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 35
         QT_ANDROID_ABIS "arm64-v8a"
