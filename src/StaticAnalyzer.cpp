@@ -53,6 +53,51 @@ QString analyzePe(const QString&path){
  QVector<Sec> ss;o+="\n[Sections]\n";
  for(int i=0;i<n;++i){qsizetype p=st+i*40;Sec s{QString::fromLatin1(b.mid(p,8)).trimmed(),r32(b,p+12),r32(b,p+8),r32(b,p+20),r32(b,p+16),r32(b,p+36)};ss<<s;o+=QString("%1 RVA=0x%2 Raw=0x%3 Size=%4 Flags=0x%5\n").arg(s.n).arg(s.va,8,16,QChar('0')).arg(s.raw,8,16,QChar('0')).arg(s.rs).arg(s.flags,8,16,QChar('0'));if(s.rs&&quint64(s.raw)+s.rs>quint64(b.size()))o+="  [警告] 节原始范围越界\n";}
  quint32 dirs=r32(b,op+(x64?108:92));qsizetype dd=op+(x64?112:96);
+ if(dirs>0&&dd+8<=op+os){
+  quint32 exportRva=r32(b,dd);qsizetype expOff=0;
+  if(exportRva&&mapRva(exportRva,ss,hdr,b.size(),expOff)&&expOff+40<=b.size()){
+   quint32 ordinalBase=r32(b,expOff+16),functionCount=r32(b,expOff+20),nameCount=r32(b,expOff+24);
+   quint32 namesRva=r32(b,expOff+32),ordinalsRva=r32(b,expOff+36),functionsRva=r32(b,expOff+28);
+   qsizetype namesOff=0,ordinalsOff=0,functionsOff=0;
+   if(nameCount<=10000&&mapRva(namesRva,ss,hdr,b.size(),namesOff)&&mapRva(ordinalsRva,ss,hdr,b.size(),ordinalsOff)&&mapRva(functionsRva,ss,hdr,b.size(),functionsOff)){
+    o+="\\n[Export names]\\n";
+    for(quint32 i=0;i<nameCount;++i){
+     if(quint64(namesOff)+quint64(i)*4+4>quint64(b.size())||quint64(ordinalsOff)+quint64(i)*2+2>quint64(b.size()))break;
+     quint32 nameRva=r32(b,namesOff+qsizetype(i)*4);quint16 ordinalIndex=r16(b,ordinalsOff+qsizetype(i)*2);qsizetype nameOff=0;
+     if(ordinalIndex>=functionCount||!mapRva(nameRva,ss,hdr,b.size(),nameOff))continue;
+     qsizetype end=b.indexOf('\\0',nameOff);if(end<=nameOff||end-nameOff>512)continue;
+     quint32 functionRva=r32(b,functionsOff+qsizetype(ordinalIndex)*4);
+     o+=QString("%1  ordinal=%2  RVA=0x%3\\n").arg(QString::fromLatin1(b.mid(nameOff,end-nameOff))).arg(ordinalBase+ordinalIndex).arg(functionRva,8,16,QChar('0'));
+    }
+   }else o+="\\n导出表数组无效或超出安全上限。\\n";
+  }
+ }
+ if(dirs>1&&dd+16<=op+os){
+  quint32 importRva=r32(b,dd+8);qsizetype p=0;
+  if(importRva&&mapRva(importRva,ss,hdr,b.size(),p)){
+   o+="\\n[Import DLLs / Functions]\\n";int importCount=0;
+   while(p+20<=b.size()&&importCount++<2048){
+    quint32 originalThunk=r32(b,p),nameRva=r32(b,p+12),firstThunk=r32(b,p+16);
+    if(!(originalThunk|nameRva|firstThunk))break;
+    qsizetype dllOff=0;QString dll;
+    if(mapRva(nameRva,ss,hdr,b.size(),dllOff)){qsizetype end=b.indexOf('\\0',dllOff);if(end>dllOff&&end-dllOff<512)dll=QString::fromLatin1(b.mid(dllOff,end-dllOff));}
+    if(!dll.isEmpty())o+=dll+"\\n";
+    qsizetype thunkOff=0;quint32 thunkRva=originalThunk?originalThunk:firstThunk;
+    if(mapRva(thunkRva,ss,hdr,b.size(),thunkOff)){
+     const int width=x64?8:4;const quint64 ordinalMask=x64?0x8000000000000000ULL:0x80000000ULL;
+     for(int k=0;k<4096;++k){
+      qsizetype item=thunkOff+qsizetype(k)*width;if(item+width>b.size())break;
+      quint64 value=x64?r64(b,item):r32(b,item);if(!value)break;
+      if(value&ordinalMask)o+=QString("  ordinal #%1\\n").arg(value&0xffff);
+      else{qsizetype functionOff=0;if(mapRva(quint32(value),ss,hdr,b.size(),functionOff)&&functionOff+2<b.size()){
+       qsizetype end=b.indexOf('\\0',functionOff+2);if(end>functionOff+2&&end-functionOff<512)o+="  "+QString::fromLatin1(b.mid(functionOff+2,end-functionOff-2))+"\\n";
+      }}
+     }
+    }
+    p+=20;
+   }
+  }
+ }
  if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int importCount=0;while(p+20<=b.size()&&importCount++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
  o+="\n[ASCII strings]\n";QByteArray run;int count=0;for(unsigned char c:b){if(c>=32&&c<=126)run+=char(c);else{if(run.size()>=5&&count++<200)o+=QString::fromLatin1(run)+"\n";run.clear();}}
   qsizetype entryOffset=0;

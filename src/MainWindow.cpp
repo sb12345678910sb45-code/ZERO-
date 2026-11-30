@@ -40,13 +40,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     stack_->addWidget(makeDashboard());
     pageIndex_["工作台"] = 0;
-    addPage("模块目录","模块目录","ZERO 当前可用工具入口。",{"ADB 配对、设备枚举与只读诊断","APK 权限查看、安装与卸载确认","PE 静态解析与入口点反汇编","YARA 规则子集扫描","AI API、网页、Mod 与 C++ 工作区"});
+    addPage("模块目录","模块目录","ZERO 当前可用工具入口。",{"ADB 配对、设备枚举与只读诊断","APK 权限查看、安装与卸载确认","PE 静态解析与入口点反汇编","官方 YARA 4.5.5（Android）/ 规则子集（Windows）","AI API、网页、Mod 与 C++ 工作区"});
     addPage("游戏辅助实验室","游戏辅助实验室","离线灵敏度工具和用户授权的独立系统浮窗。",{"eDPI / DPI 灵敏度换算","Android 系统悬浮窗（需特殊权限）","不读取或修改游戏进程","不提供注入或反作弊绕过"});
     addPage("逆向分析中心","逆向分析中心","对用户有权分析的文件执行静态解析与入口点反汇编。",{"SHA-256 与文件元数据","PE DOS / COFF / Optional Header","PE 节表与导入 DLL","Capstone x86 / x64 / ARM / ARM64 入口点反汇编","ASCII 字符串提取"});
     addPage("Windows C++","Windows C++ 开发中心","生成 C++20 工程，并在 Windows 主机调用本机 CMake。",{"生成 CMakeLists.txt 与 main.cpp","配置 CMake 工程","Release 编译","运行生成的 EXE","编译器输出与错误日志"});
     addPage("Android / ADB","Android / ADB 中心","通过可信局域网中的外部 ADB Server 管理授权设备。",{"ADB 设备枚举","Wireless Debugging host:pair / host:connect","只读 Shell 命令","最近 300 行 Logcat","APK 包名与声明权限解析","系统确认式 APK 安装 / 卸载","设备、存储、网络诊断与报告"});
     addPage("Shell 实验室","Shell 实验室","通过外部 ADB Server 执行白名单中的只读设备诊断命令。",{"getprop / id / uname / df","dumpsys battery / window","pm list packages","logcat -d -t 300","命令白名单限制，不执行任意 Shell"});
-    addPage("病毒分析实验室","病毒分析实验室","仅对样本执行静态检查和受限规则匹配，不执行样本。",{"SHA-256 与文件元数据","PE 头、节表、导入 DLL 静态解析","Capstone 入口点反汇编","YARA 规则语法子集扫描","不等同于完整官方 YARA 引擎"});
+    addPage("病毒分析实验室","病毒分析实验室","仅对样本执行静态检查和受限规则匹配，不执行样本。",{"SHA-256 与文件元数据","PE 头、节表、导入 DLL 静态解析","Capstone 入口点反汇编","YARA 官方引擎 / 规则子集扫描","不等同于完整官方 YARA 引擎"});
     addPage("AI 编程中心","AI 编程中心","使用用户自己的 OpenAI-compatible Chat Completions 服务。",{"日常模式","ADB 模式","代码模式","网页构建模式","软件构建模式","API Key 仅保留在当前运行内存"});
     addPage("Mod 管理中心","Mod 管理中心","创建 Mod 元数据并对用户选择的文件执行可恢复操作。",{"生成与校验 JSON manifest","单个 Mod 文件复制安装","覆盖前备份原文件","卸载时移动到备份文件","不自动猜测游戏目录或解压任意 Mod 包"});
     addPage("网页开发中心","网页开发中心","HTML 文件编辑、保存与本地预览。",{"打开 HTML 文件","编辑并保存 HTML","刷新 QTextBrowser 预览","预览不执行 JavaScript"});
