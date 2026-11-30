@@ -176,7 +176,7 @@ ModulePage::ModulePage(const QString &title,const QString &description,const QSt
             else if(mode->currentText()=="软件构建模式")role="You are a software architect. Provide buildable project files and verification steps.";
             QJsonArray messages;messages.append(QJsonObject{{"role","system"},{"content",role}});messages.append(QJsonObject{{"role","user"},{"content",prompt->toPlainText()}});
             QJsonObject payload{{"model",model->text().trimmed()},{"messages",messages}};
-            QNetworkRequest req(url);req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");req.setRawHeader("Authorization",("Bearer "+key->text().trimmed()).toUtf8());
+            QNetworkRequest req(url);req.setTransferTimeout(90000);req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");req.setRawHeader("Authorization",("Bearer "+key->text().trimmed()).toUtf8());
             send->setEnabled(false);answer->setPlainText("请求发送中…");
             QNetworkReply *reply=manager->post(req,QJsonDocument(payload).toJson(QJsonDocument::Compact));
             connect(reply,&QNetworkReply::finished,answer,[reply,answer,send]{

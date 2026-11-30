@@ -14,11 +14,16 @@ bool writeRequest(QTcpSocket &s, const QString &request, QString *error) {
 }
 bool readExact(QTcpSocket &s, QByteArray &out, qsizetype count, QString *error, int timeout = 5000) {
     while (out.size() < count) {
-        if (!s.waitForReadyRead(timeout)) {
+        if (s.bytesAvailable() == 0 && !s.waitForReadyRead(timeout)) {
             if (error) *error = s.errorString().isEmpty() ? QStringLiteral("ADB 服务响应超时") : s.errorString();
             return false;
         }
-        out += s.read(count - out.size());
+        const QByteArray chunk = s.read(count - out.size());
+        if (chunk.isEmpty() && s.state() == QAbstractSocket::UnconnectedState) {
+            if (error) *error = QStringLiteral("ADB 服务在响应未完整时关闭连接");
+            return false;
+        }
+        out += chunk;
     }
     return true;
 }
