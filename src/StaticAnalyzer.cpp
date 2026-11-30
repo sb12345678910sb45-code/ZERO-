@@ -60,37 +60,37 @@ QString analyzePe(const QString&path){
    quint32 namesRva=r32(b,expOff+32),ordinalsRva=r32(b,expOff+36),functionsRva=r32(b,expOff+28);
    qsizetype namesOff=0,ordinalsOff=0,functionsOff=0;
    if(nameCount<=10000&&mapRva(namesRva,ss,hdr,b.size(),namesOff)&&mapRva(ordinalsRva,ss,hdr,b.size(),ordinalsOff)&&mapRva(functionsRva,ss,hdr,b.size(),functionsOff)){
-    o+="\\n[Export names]\\n";
+    o+="\n[Export names]\n";
     for(quint32 i=0;i<nameCount;++i){
      if(quint64(namesOff)+quint64(i)*4+4>quint64(b.size())||quint64(ordinalsOff)+quint64(i)*2+2>quint64(b.size()))break;
      quint32 nameRva=r32(b,namesOff+qsizetype(i)*4);quint16 ordinalIndex=r16(b,ordinalsOff+qsizetype(i)*2);qsizetype nameOff=0;
      if(ordinalIndex>=functionCount||!mapRva(nameRva,ss,hdr,b.size(),nameOff))continue;
-     qsizetype end=b.indexOf('\\0',nameOff);if(end<=nameOff||end-nameOff>512)continue;
+     qsizetype end=b.indexOf('\0',nameOff);if(end<=nameOff||end-nameOff>512)continue;
      quint32 functionRva=r32(b,functionsOff+qsizetype(ordinalIndex)*4);
-     o+=QString("%1  ordinal=%2  RVA=0x%3\\n").arg(QString::fromLatin1(b.mid(nameOff,end-nameOff))).arg(ordinalBase+ordinalIndex).arg(functionRva,8,16,QChar('0'));
+     o+=QString("%1  ordinal=%2  RVA=0x%3\n").arg(QString::fromLatin1(b.mid(nameOff,end-nameOff))).arg(ordinalBase+ordinalIndex).arg(functionRva,8,16,QChar('0'));
     }
-   }else o+="\\n导出表数组无效或超出安全上限。\\n";
+   }else o+="\n导出表数组无效或超出安全上限。\n";
   }
  }
  if(dirs>1&&dd+16<=op+os){
   quint32 importRva=r32(b,dd+8);qsizetype p=0;
   if(importRva&&mapRva(importRva,ss,hdr,b.size(),p)){
-   o+="\\n[Import DLLs / Functions]\\n";int importCount=0;
+   o+="\n[Import DLLs / Functions]\n";int importCount=0;
    while(p+20<=b.size()&&importCount++<2048){
     quint32 originalThunk=r32(b,p),nameRva=r32(b,p+12),firstThunk=r32(b,p+16);
     if(!(originalThunk|nameRva|firstThunk))break;
     qsizetype dllOff=0;QString dll;
-    if(mapRva(nameRva,ss,hdr,b.size(),dllOff)){qsizetype end=b.indexOf('\\0',dllOff);if(end>dllOff&&end-dllOff<512)dll=QString::fromLatin1(b.mid(dllOff,end-dllOff));}
-    if(!dll.isEmpty())o+=dll+"\\n";
+    if(mapRva(nameRva,ss,hdr,b.size(),dllOff)){qsizetype end=b.indexOf('\0',dllOff);if(end>dllOff&&end-dllOff<512)dll=QString::fromLatin1(b.mid(dllOff,end-dllOff));}
+    if(!dll.isEmpty())o+=dll+"\n";
     qsizetype thunkOff=0;quint32 thunkRva=originalThunk?originalThunk:firstThunk;
     if(mapRva(thunkRva,ss,hdr,b.size(),thunkOff)){
      const int width=x64?8:4;const quint64 ordinalMask=x64?0x8000000000000000ULL:0x80000000ULL;
      for(int k=0;k<4096;++k){
       qsizetype item=thunkOff+qsizetype(k)*width;if(item+width>b.size())break;
       quint64 value=x64?r64(b,item):r32(b,item);if(!value)break;
-      if(value&ordinalMask)o+=QString("  ordinal #%1\\n").arg(value&0xffff);
+      if(value&ordinalMask)o+=QString("  ordinal #%1\n").arg(value&0xffff);
       else{qsizetype functionOff=0;if(mapRva(quint32(value),ss,hdr,b.size(),functionOff)&&functionOff+2<b.size()){
-       qsizetype end=b.indexOf('\\0',functionOff+2);if(end>functionOff+2&&end-functionOff<512)o+="  "+QString::fromLatin1(b.mid(functionOff+2,end-functionOff-2))+"\\n";
+       qsizetype end=b.indexOf('\0',functionOff+2);if(end>functionOff+2&&end-functionOff<512)o+="  "+QString::fromLatin1(b.mid(functionOff+2,end-functionOff-2))+"\n";
       }}
      }
     }
@@ -98,7 +98,6 @@ QString analyzePe(const QString&path){
    }
   }
  }
- if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int importCount=0;while(p+20<=b.size()&&importCount++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
  o+="\n[ASCII strings]\n";QByteArray run;int count=0;for(unsigned char c:b){if(c>=32&&c<=126)run+=char(c);else{if(run.size()>=5&&count++<200)o+=QString::fromLatin1(run)+"\n";run.clear();}}
   qsizetype entryOffset=0;
   if(entry&&mapRva(entry,ss,hdr,b.size(),entryOffset)){
@@ -159,7 +158,7 @@ QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
  QString src=QString::fromUtf8(rules);QRegularExpression rr(R"(rule\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\})");auto it=rr.globalMatch(src);QStringList out;int totalRules=0,matched=0;
  while(it.hasNext()){auto m=it.next();++totalRules;QString body=m.captured(2);int sp=body.indexOf(QRegularExpression(R"(\bstrings\s*:)")),cp=body.indexOf(QRegularExpression(R"(\bcondition\s*:)"));if(sp<0||cp<=sp){out<<m.captured(1)+": 无效规则结构";continue;}
  QString sb=body.mid(sp,cp-sp),cond=body.mid(cp+body.mid(cp).indexOf(':')+1).trimmed();QRegularExpression sr(R"YARA(\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"])*)"(\s+nocase)?)YARA");auto si=sr.globalMatch(sb);int n=0,h=0;QStringList ids;
- while(si.hasNext()){auto s=si.next();++n;QByteArray needle=s.captured(2).toUtf8();needle.replace("\\n","\n");needle.replace("\\r","\r");bool found=s.captured(3).contains("nocase")?sample.toLower().contains(needle.toLower()):sample.contains(needle);if(found){++h;ids<<"$"+s.captured(1);}}
+ while(si.hasNext()){auto s=si.next();++n;QByteArray needle=s.captured(2).toUtf8();needle.replace("\n","\n");needle.replace("\\r","\r");bool found=s.captured(3).contains("nocase")?sample.toLower().contains(needle.toLower()):sample.contains(needle);if(found){++h;ids<<"$"+s.captured(1);}}
  bool yes=false;if(cond.contains(QRegularExpression(R"(\bany\s+of\s+them\b)")))yes=h>0;else if(cond.contains(QRegularExpression(R"(\ball\s+of\s+them\b)")))yes=n>0&&h==n;else{QRegularExpression ir(R"(\$([A-Za-z_][A-Za-z0-9_]*))");auto ii=ir.globalMatch(cond);int refs=0,hit=0;while(ii.hasNext()){auto x=ii.next();++refs;if(ids.contains("$"+x.captured(1)))++hit;}if(refs&&cond.contains("and"))yes=refs==hit;else if(refs&&cond.contains("or"))yes=hit>0;else if(refs==1)yes=hit==1;else{out<<m.captured(1)+": 不支持的 condition";continue;}}
  out<<QString("%1: %2（字符串命中 %3/%4）").arg(m.captured(1),yes?"MATCH":"no match").arg(h).arg(n);if(yes)++matched;
  }
