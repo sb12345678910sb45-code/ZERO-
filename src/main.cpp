@@ -2,11 +2,12 @@
 #include "StaticAnalyzer.h"
 #include <QApplication>
 #include <QFont>
+#include <QDebug>
 #include <cstring>
 
 int main(int argc, char *argv[])
 {
-    if (argc > 1 && std::strcmp(argv[1], "--self-test") == 0) { QString error; return StaticAnalyzer::selfTest(&error) ? 0 : 2; }
+    if (argc > 1 && std::strcmp(argv[1], "--self-test") == 0) { QString error; if (StaticAnalyzer::selfTest(&error)) return 0; qCritical().noquote() << error; return 2; }
     QApplication app(argc, argv);
     QApplication::setApplicationName("ZERO");
     QApplication::setApplicationVersion(ZERO_VERSION);
