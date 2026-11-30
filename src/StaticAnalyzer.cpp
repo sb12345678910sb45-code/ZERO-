@@ -6,9 +6,12 @@
 #include <QVector>
 #include <QStringList>
 #include <QTemporaryFile>
+#include <capstone/capstone.h>
+#include <cstdint>
 namespace {
 quint16 r16(const QByteArray&b,qsizetype p){return p>=0&&p+2<=b.size()?quint16(quint8(b[p])|(quint16(quint8(b[p+1]))<<8)):0;}
 quint32 r32(const QByteArray&b,qsizetype p){return quint32(r16(b,p))|(quint32(r16(b,p+2))<<16);}
+quint64 r64(const QByteArray&b,qsizetype p){return quint64(r32(b,p))|(quint64(r32(b,p+4))<<32);}
 struct Sec{QString n;quint32 va,vs,raw,rs,flags;};
 bool load(const QString&p,QByteArray&b,QString&e){QFile f(p);if(!f.open(QIODevice::ReadOnly)){e=f.errorString();return false;}if(f.size()>256LL*1024*1024){e="文件超过 256 MiB 安全上限";return false;}b=f.readAll();if(f.error()!=QFileDevice::NoError){e=f.errorString();return false;}return true;}
 bool mapRva(quint32 r,const QVector<Sec>&ss,quint32 hdr,qsizetype sz,qsizetype&o){if(r<hdr&&r<quint32(sz)){o=r;return true;}for(const auto&s:ss){quint64 span=qMax(s.vs,s.rs);if(r>=s.va&&quint64(r)<quint64(s.va)+span){quint64 x=quint64(s.raw)+r-s.va;if(x<quint64(sz)&&x<quint64(s.raw)+s.rs){o=qsizetype(x);return true;}}}return false;}
@@ -23,15 +26,37 @@ QString analyzePe(const QString&path){
  quint16 mach=r16(b,pe+4),n=r16(b,pe+6),os=r16(b,pe+20),ch=r16(b,pe+22);qsizetype op=pe+24;
  if(!n||n>96||quint64(op)+os>quint64(b.size()))return o+"COFF/Optional Header 字段异常，停止解析。";
  quint16 magic=r16(b,op);bool x64=magic==0x20b;if(!x64&&magic!=0x10b)return o+"Optional Header 类型不支持。";
- quint32 entry=r32(b,op+16),base=r32(b,op+(x64?24:28)),image=r32(b,op+56),hdr=r32(b,op+60);
- o+=QString("\n[COFF]\n架构：%1\n节数量：%2\nCharacteristics：0x%3\n[Optional Header]\n类型：%4\n入口 RVA：0x%5\nImageBase 低 32 位：0x%6\nSizeOfImage：%7\n")
- .arg(arch(mach)).arg(n).arg(ch,4,16,QChar('0')).arg(x64?"PE32+":"PE32").arg(entry,8,16,QChar('0')).arg(base,8,16,QChar('0')).arg(image);
+ quint32 entry=r32(b,op+16),image=r32(b,op+56),hdr=r32(b,op+60);quint64 base=x64?r64(b,op+24):r32(b,op+28);
+ o+=QString("\n[COFF]\n架构：%1\n节数量：%2\nCharacteristics：0x%3\n[Optional Header]\n类型：%4\n入口 RVA：0x%5\nImageBase：0x%6\nSizeOfImage：%7\n")
+ .arg(arch(mach)).arg(n).arg(ch,4,16,QChar('0')).arg(x64?"PE32+":"PE32").arg(entry,8,16,QChar('0')).arg(base,0,16).arg(image);
  qsizetype st=op+os;if(quint64(st)+quint64(n)*40>quint64(b.size()))return o+"节表越界。";
  QVector<Sec> ss;o+="\n[Sections]\n";
  for(int i=0;i<n;++i){qsizetype p=st+i*40;Sec s{QString::fromLatin1(b.mid(p,8)).trimmed(),r32(b,p+12),r32(b,p+8),r32(b,p+20),r32(b,p+16),r32(b,p+36)};ss<<s;o+=QString("%1 RVA=0x%2 Raw=0x%3 Size=%4 Flags=0x%5\n").arg(s.n).arg(s.va,8,16,QChar('0')).arg(s.raw,8,16,QChar('0')).arg(s.rs).arg(s.flags,8,16,QChar('0'));if(s.rs&&quint64(s.raw)+s.rs>quint64(b.size()))o+="  [警告] 节原始范围越界\n";}
  quint32 dirs=r32(b,op+(x64?108:92));qsizetype dd=op+(x64?112:96);
  if(dirs>1&&dd+16<=op+os){quint32 ir=r32(b,dd+8);qsizetype p;if(ir&&mapRva(ir,ss,hdr,b.size(),p)){o+="\n[Import DLLs]\n";int k=0;while(p+20<=b.size()&&k++<2048){quint32 a=r32(b,p),nr=r32(b,p+12),ft=r32(b,p+16);if(!(a|nr|ft))break;qsizetype no;if(mapRva(nr,ss,hdr,b.size(),no)){qsizetype end=b.indexOf('\0',no);if(end>no&&end-no<512)o+=QString::fromLatin1(b.mid(no,end-no))+"\n";}p+=20;}}}
  o+="\n[ASCII strings]\n";QByteArray run;int count=0;for(unsigned char c:b){if(c>=32&&c<=126)run+=char(c);else{if(run.size()>=5&&count++<200)o+=QString::fromLatin1(run)+"\n";run.clear();}}
+  qsizetype entryOffset=0;
+  if(entry&&mapRva(entry,ss,hdr,b.size(),entryOffset)){
+   cs_arch capArch=CS_ARCH_X86;cs_mode capMode=CS_MODE_32;bool supported=true;
+   if(mach==0x8664)capMode=CS_MODE_64;
+   else if(mach==0x14c)capMode=CS_MODE_32;
+   else if(mach==0xaa64){capArch=CS_ARCH_ARM64;capMode=CS_MODE_LITTLE_ENDIAN;}
+   else if(mach==0x1c0||mach==0x1c4){capArch=CS_ARCH_ARM;capMode=CS_MODE_ARM|CS_MODE_LITTLE_ENDIAN;}
+   else supported=false;
+   if(supported){
+    csh handle=0;
+    if(cs_open(capArch,capMode,&handle)==CS_ERR_OK){
+     cs_option(handle,CS_OPT_SKIPDATA,CS_OPT_ON);cs_insn *instructions=nullptr;
+     const size_t byteCount=static_cast<size_t>(qMin<qsizetype>(512,b.size()-entryOffset));
+     const size_t count=cs_disasm(handle,reinterpret_cast<const uint8_t*>(b.constData()+entryOffset),byteCount,base+entry,64,&instructions);
+     o+="\n[Entry-point disassembly]\n";
+     if(!count)o+="无法解码入口点字节。\n";
+     for(size_t i=0;i<count;++i)o+=QString("0x%1: %2 %3\n").arg(qulonglong(instructions[i].address),0,16).arg(QString::fromLatin1(instructions[i].mnemonic)).arg(QString::fromLatin1(instructions[i].op_str));
+     if(instructions)cs_free(instructions,count);
+     cs_close(&handle);
+    }else o+="\nCapstone 初始化失败。\n";
+   }else o+="\n该 PE 架构暂不支持反汇编。\n";
+  }else o+="\n入口点 RVA 无法映射到文件数据。\n";
  o+="\n静态分析结果，不执行样本，不构成恶意软件判定。";return o;
 }
 QString scanYaraSubset(const QString&samplePath,const QString&rulesPath){
@@ -60,6 +85,12 @@ bool selfTest(QString*error){
  const QString rulesPath=rules.fileName();rules.close();
   const QString scan=scanYaraSubset(samplePath,rulesPath);
  if(!scan.contains("TestRule: MATCH")){if(error)*error="规则扫描自检失败："+scan;return false;}
+ csh h=0;
+ if(cs_open(CS_ARCH_X86,CS_MODE_64,&h)!=CS_ERR_OK){if(error)*error="Capstone 初始化失败";return false;}
+ const uint8_t code[]={0x48,0x89,0xd8};cs_insn *decoded=nullptr;
+ const size_t decodedCount=cs_disasm(h,code,sizeof(code),0x1000,1,&decoded);
+ if(decoded)cs_free(decoded,decodedCount);cs_close(&h);
+ if(decodedCount==0){if(error)*error="Capstone 指令解码自检失败";return false;}
  return true;
 }
 

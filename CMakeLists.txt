@@ -11,6 +11,22 @@ set(CMAKE_AUTORCC ON)
 # Qt 6.9.3 adds the supported CMake property for setting the Android launcher icon.
 find_package(Qt6 6.9.3 EXACT REQUIRED COMPONENTS Widgets Network)
 
+include(FetchContent)
+set(CAPSTONE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_CSTOOL OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_ARCHITECTURE_DEFAULT OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_X86_SUPPORT ON CACHE BOOL "" FORCE)
+set(CAPSTONE_ARM_SUPPORT ON CACHE BOOL "" FORCE)
+set(CAPSTONE_ARM64_SUPPORT ON CACHE BOOL "" FORCE)
+FetchContent_Declare(capstone
+    URL https://github.com/capstone-engine/capstone/archive/refs/tags/5.0.6.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(capstone)
+
+
 qt_add_executable(ZERO
     src/main.cpp
     src/MainWindow.h
@@ -22,7 +38,7 @@ qt_add_executable(ZERO
     src/StaticAnalyzer.h
     src/StaticAnalyzer.cpp
 )
-target_link_libraries(ZERO PRIVATE Qt6::Widgets Qt6::Network)
+target_link_libraries(ZERO PRIVATE Qt6::Widgets Qt6::Network capstone)
 
 target_compile_definitions(ZERO PRIVATE ZERO_VERSION="${PROJECT_VERSION}")
 
