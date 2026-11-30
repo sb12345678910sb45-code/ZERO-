@@ -9,7 +9,7 @@ Qt 6.9.3、C++20、CMake。Android ARM64 APK 与 Windows x64 桌面程序由 Git
 - **设备诊断**：系统、存储、网络信息和 TXT 报告导出。
 - **PE 静态分析**：SHA-256、DOS/COFF/Optional Header、架构、入口 RVA、节表、导入 DLL、ASCII 字符串。
 - **反汇编**：集成 Capstone 5.0.6，支持 x86、x64、ARM、ARM64 的 PE 入口点指令解码。
-- **YARA 规则子集**：ASCII 字符串、nocase、any/all of them 和简单字符串 ID and/or 条件。不是完整官方 YARA 引擎。
+- **YARA**：Android ARM64 APK 集成 VirusTotal YARA 4.5.5 官方引擎；Windows 构建暂时使用明确受限的兼容规则子集。
 - **AI**：OpenAI-compatible Chat Completions API 请求，日常、ADB、代码、网页、软件模式。API Key 只在当前进程内存中使用。
 - **网页**：HTML 打开、编辑、保存和 QTextBrowser 预览；预览不执行 JavaScript。
 - **Mod**：JSON manifest 生成/校验；单文件复制安装、覆盖前备份、卸载时移入备份。
@@ -18,7 +18,7 @@ Qt 6.9.3、C++20、CMake。Android ARM64 APK 与 Windows x64 桌面程序由 Git
 
 ## 已知限制
 
-- YARA 目前是明确受限的语法子集，不应当作完整官方 YARA 引擎。
+- Windows x64 当前使用受限 YARA 规则子集；完整官方 YARA 4.5.5 集成在 Android ARM64 APK 中。
 - PE 解析尚未覆盖所有导入函数、导出、资源目录、异常目录和反编译；Capstone 当前解码入口点附近的有限字节，不是完整交互式反汇编工作台。
 - 游戏 Overlay 只是独立系统浮窗，不读取、修改或注入游戏进程，不绕过反作弊。
 - Mod 管理目前按用户选择的单个文件复制/备份，不自动解压任意压缩包或猜测游戏目录。
