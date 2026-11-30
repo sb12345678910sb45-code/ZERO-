@@ -102,15 +102,26 @@ QString AdbClient::pairAndConnect(const QString &adbHost, quint16 adbPort,
     }
     return result;
 }
+namespace {
+bool isSafeReadOnlyCommand(const QString &command) {
+    static const QRegularExpression getprop(R"(^getprop(?: [A-Za-z0-9_.-]{1,128})?$)");
+    static const QRegularExpression settings(R"(^settings get (?:system|secure|global) [A-Za-z0-9_.-]{1,128}$)");
+    static const QRegularExpression packages(R"(^pm list packages(?: -(?:3|s|f))?$)");
+    if (command == "id" || command == "uname" || command == "uname -a" ||
+        command == "df" || command == "df -h" || command == "dumpsys battery" ||
+        command == "dumpsys window" || command == "logcat -d -t 300") return true;
+    return getprop.match(command).hasMatch() ||
+           settings.match(command).hasMatch() ||
+           packages.match(command).hasMatch();
+}
+}
+
 QString AdbClient::shell(const QString &host, quint16 port, const QString &serial,
                          const QString &command, QString *error) {
-    static const QStringList allowed = {
-        "getprop", "id", "uname", "df", "pm list packages", "dumpsys battery",
-        "dumpsys window", "logcat -d -t 300", "settings get"
-    };
-    bool permitted = false;
-    for (const QString &prefix : allowed) if (command == prefix || command.startsWith(prefix + " ")) permitted = true;
-    if (!permitted) { if(error)*error="为避免误操作，仅允许只读诊断命令"; return {}; }
+    if (!isSafeReadOnlyCommand(command)) {
+        if (error) *error = "命令不在只读白名单中。仅允许 getprop、id、uname、df、pm list packages、dumpsys battery/window、logcat -d -t 300 和 settings get 的受限参数。";
+        return {};
+    }
     QTcpSocket s;
     if (!connectServer(s, host, port, error) ||
         !writeRequest(s, "host:transport:" + serial, error) || !status(s, error) ||

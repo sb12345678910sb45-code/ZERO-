@@ -59,7 +59,7 @@ QString analyzePe(const QString&path){
    quint32 ordinalBase=r32(b,expOff+16),functionCount=r32(b,expOff+20),nameCount=r32(b,expOff+24);
    quint32 namesRva=r32(b,expOff+32),ordinalsRva=r32(b,expOff+36),functionsRva=r32(b,expOff+28);
    qsizetype namesOff=0,ordinalsOff=0,functionsOff=0;
-   if(nameCount<=10000&&mapRva(namesRva,ss,hdr,b.size(),namesOff)&&mapRva(ordinalsRva,ss,hdr,b.size(),ordinalsOff)&&mapRva(functionsRva,ss,hdr,b.size(),functionsOff)){
+   if(nameCount<=10000&&functionCount<=100000&&mapRva(namesRva,ss,hdr,b.size(),namesOff)&&mapRva(ordinalsRva,ss,hdr,b.size(),ordinalsOff)&&mapRva(functionsRva,ss,hdr,b.size(),functionsOff)&&quint64(functionsOff)+quint64(functionCount)*4<=quint64(b.size())){
     o+="\n[Export names]\n";
     for(quint32 i=0;i<nameCount;++i){
      if(quint64(namesOff)+quint64(i)*4+4>quint64(b.size())||quint64(ordinalsOff)+quint64(i)*2+2>quint64(b.size()))break;
